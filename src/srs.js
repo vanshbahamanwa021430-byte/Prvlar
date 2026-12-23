@@ -14,6 +14,8 @@ export const GRADES = [
   { q: 4, key: 'good', label: 'Good' },
   { q: 5, key: 'easy', label: 'Easy' }
 ];
+export const qualityToRating = q => { const n = Math.round(Number(q)); return n < 3 ? 1 : n === 3 ? 2 : n === 4 ? 3 : 4; };
+export const cardStateBefore = card => (!card?.last ? 0 : (card.reps || 0) > 0 ? 2 : (card.lapses || 0) > 0 ? 3 : 1);
 const LEARN_AGAIN_MS = 10 * 60000;   // a forgotten card comes back in the same session, 10 minutes later
 
 const clean = (s, max) => String(s ?? '').replace(/\r/g, '').trim().slice(0, max);
