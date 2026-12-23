@@ -31,6 +31,15 @@ db.version(6).stores({
   documents: 'id,created', attempts: 'id,documentId,submittedAt', settings: 'key',
   cards: 'id,documentId,due', sessions: 'id,documentId,day', plans: 'id,kind,date', days: 'day', profiles: 'id,kind', traces: 'id,kind,at', blobs: 'id', tombs: 'id,t'
 });
+// 1.0 M0.1: strictly append-only reviewLogs ledger anchoring SM-2, FSRS-6 and Smarty telemetry.
+db.version(7).stores({
+  documents: 'id,created', attempts: 'id,documentId,submittedAt', settings: 'key',
+  cards: 'id,documentId,due', sessions: 'id,documentId,day', plans: 'id,kind,date', days: 'day', profiles: 'id,kind', traces: 'id,kind,at', blobs: 'id', tombs: 'id,t',
+  reviewLogs: '++id,&reviewUid,cardId,deckId,sourceType,reviewedAt,localDay,[cardId+reviewedAt],[localDay+sourceType]'
+});
+export const reviewLogEraseFlags = { allowing: false };
+db.reviewLogs.hook('updating', function () { throw Error('reviewLogs is append-only and cannot be updated.'); });
+db.reviewLogs.hook('deleting', function () { if (!reviewLogEraseFlags.allowing) throw Error('reviewLogs is append-only; deletions require explicit user erasure.'); });
 // Every change is stamped with _u (last-writer-wins merge); every delete leaves a tombstone. Sync applies its own
 // changes with SYNC_APPLY set, so they keep the remote stamp.
 export const SYNCED = ['documents', 'attempts', 'settings', 'cards', 'sessions', 'plans', 'days', 'profiles', 'traces'];
@@ -144,7 +153,7 @@ export async function bumpDay(day, add) {
 const readLocal = k => { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch { return {}; } };
 const readPref = k => { try { const v = localStorage.getItem(k); return v === null ? undefined : JSON.parse(v); } catch { return undefined; } };
 
-// Backup format 3 adds exam profiles; format 2 added flashcards, study sessions, planner items, daily counters and preferences.
+// Backup format 3 adds exam profiles (+ reviewLogs from 1.0 M0.1); format 2 added flashcards, study sessions, planner items, daily counters and preferences.
 // Format 1 backups (0.6 and earlier) still restore: the new parts are simply absent.
 export async function exportAll() {
   const prefs = {};
@@ -154,14 +163,15 @@ export async function exportAll() {
     documents: await db.documents.toArray(), attempts: await db.attempts.toArray(), settings: (await db.settings.toArray())
       .filter(s => !/^(pack-|ownerPack)/.test(s.key)),   // owner-pack data is re-downloadable, large and private
     notes: readLocal('prvlar-notes'), visited: readLocal('prvlar-visited'),
-    cards: await db.cards.toArray(), sessions: await db.sessions.toArray(), plans: await db.plans.toArray(), days: await db.days.toArray(), profiles: await db.profiles.toArray(), prefs
+    cards: await db.cards.toArray(), sessions: await db.sessions.toArray(), plans: await db.plans.toArray(), days: await db.days.toArray(), profiles: await db.profiles.toArray(),
+    reviewLogs: await db.reviewLogs.toArray(), prefs
   };
 }
 
 export async function importAll(data) {
   if (!data || !['prvlar-backup', 'knowledge-atlas-backup'].includes(data.format) || !Array.isArray(data.documents)) throw Error('This is not a Prvlar backup file.');
   const list = k => (Array.isArray(data[k]) ? data[k] : []);
-  await db.transaction('rw', [db.documents, db.attempts, db.settings, db.cards, db.sessions, db.plans, db.days, db.profiles], async () => {
+  await db.transaction('rw', [db.documents, db.attempts, db.settings, db.cards, db.sessions, db.plans, db.days, db.profiles, db.reviewLogs], async () => {
     await db.documents.bulkPut(data.documents.filter(d => d && d.id && Array.isArray(d.sections)));
     await db.attempts.bulkPut(list('attempts').filter(a => a && a.id));
     await db.settings.bulkPut(list('settings').filter(s => s && s.key));
@@ -175,6 +185,22 @@ export async function importAll(data) {
       for (const [k, v] of Object.entries(d)) if (k !== 'day' && typeof v === 'number') have[k] = Math.max(have[k] || 0, v);
       await db.days.put(have);
     }
+    // Append-only reviewLogs: deduplicate by unique reviewUid and strip incoming auto-increment id so local rows are never overwritten.
+    const rawLogs = list('reviewLogs').filter(r => r && typeof r.reviewUid === 'string' && r.reviewUid && r.cardId && Number.isFinite(Number(r.reviewedAt)));
+    if (rawLogs.length) {
+      const uids = [...new Set(rawLogs.map(r => r.reviewUid))];
+      const existingRows = await db.reviewLogs.where('reviewUid').anyOf(uids).toArray();
+      const seen = new Set(existingRows.map(r => r.reviewUid));
+      const toAdd = [];
+      for (const r of rawLogs) {
+        if (seen.has(r.reviewUid)) continue;
+        seen.add(r.reviewUid);
+        const copy = { ...r, deckId: String(r.deckId ?? '') };
+        delete copy.id;
+        toAdd.push(copy);
+      }
+      if (toAdd.length) await db.reviewLogs.bulkAdd(toAdd);
+    }
   });
   localStorage.setItem('prvlar-notes', JSON.stringify({ ...readLocal('prvlar-notes'), ...(data.notes || {}) }));
   // Sections already studied: merge both lists per document.
@@ -185,9 +211,11 @@ export async function importAll(data) {
   if (data.prefs && typeof data.prefs === 'object') for (const k of BACKUP_PREFS) if (k in data.prefs) localStorage.setItem(k, JSON.stringify(data.prefs[k]));
 }
 
-// 0.9.10: Settings › Data › "Delete all data" (works signed out). Empties every table and the app's local storage.
+// 0.9.10: Settings › Data › "Delete all data" (works signed out and signed in). Empties every table (incl. reviewLogs) and the app's local storage.
 export async function wipeDevice(store = globalThis.localStorage, session = globalThis.sessionStorage) {
-  await Promise.all(db.tables.map(t => t.clear()));
+  reviewLogEraseFlags.allowing = true;
+  try { await Promise.all(db.tables.map(t => t.clear())); }
+  finally { reviewLogEraseFlags.allowing = false; }
   try { store?.clear(); } catch { /* blocked */ }
   try { session?.clear(); } catch { /* blocked */ }
 }

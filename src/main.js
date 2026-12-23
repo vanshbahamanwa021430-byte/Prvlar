@@ -45,7 +45,8 @@ import { registerPlugin } from '@capacitor/core';
 import { checkForUpdate, AUTO_INTERVAL, RELEASES_PAGE, UPDATE_REPO, setUpdateRepo } from './update.js';
 import { androidInstallListHTML } from './install-android.js';
 import { ownerPackController, webSecureStore, nativeSecureStore, memoryStore, isPackEnvelope, OWNER_PACK_NAME, LEGACY_OWNER_PACK_NAME } from './ownerpack.js';
-import { newCard, review, preview, whenLabel, isNew, dueQueue, deckStats, cardFromQuestion } from './srs.js';
+import { newCard, preview, whenLabel, isNew, dueQueue, deckStats, cardFromQuestion } from './srs.js';
+import { recordCardReview } from './srs/reviewLogs.js';
 import { pctOf, dayKey, dayStart, addDays, lastDays, streaks, xpTotal, levelFor, BADGES, earnedBadges, errorEntries, weakTopics, daysUntil, recommend, nextPhase } from './progress.js';
 import { permission, askPermission, exactAlarm, askExactAlarm, scheduleReminders, scheduleFocusEnd, cancelFocusEnd, notifyNow } from './notify.js';
 import { SOUNDS, soundSupported, playAmbient, setAmbientVolume, stopAmbient, chime } from './sound.js';
@@ -1448,20 +1449,31 @@ function startReview(documentId = null, nodeId = null) {
   let queue = dueQueue(state.cards, { documentId, limit: 100, newLimit: state.goals.dailyCards || 20 });
   if (nodeId) queue = state.cards.filter(c => c.documentId === documentId && c.nodeId === nodeId);
   if (!queue.length) { state.notice = 'Nothing to review right now. New cards and due cards appear here.'; return go(state.view, { keep: true, push: false }); }
-  state.fc = { queue: queue.map(c => c.id), i: 0, flipped: false, done: 0, right: 0, docId: documentId };
+  state.fc = { queue: queue.map(c => c.id), i: 0, flipped: false, done: 0, right: 0, docId: documentId, shownAt: Date.now(), grading: false };
   go('cards', { keep: true });
 }
 async function gradeCard(q) {
-  const fc = state.fc; if (!fc) return;
+  const fc = state.fc; if (!fc || fc.grading) return;
   const card = state.cards.find(c => c.id === fc.queue[fc.i]); if (!card) return;
-  const next = review(card, q);
-  state.cards = state.cards.map(c => c.id === card.id ? next : c);
-  await saveCards([next]);
-  bumpDay(today(), { reviews: 1, correct: q >= 3 ? 1 : 0 }).then(async () => { state.days = await getDays(); }).catch(() => {});
-  fc.done++; if (q >= 3) fc.right++;
-  if (q < 3) fc.queue.push(card.id);              // forgotten: see it again at the end of this session
-  fc.i++; fc.flipped = false;
-  render();
+  const now = Date.now(), answerTimeMs = Math.max(0, now - (fc.shownAt || now));
+  fc.grading = true;
+  try {
+    const { card: next } = await recordCardReview({
+      card,
+      quality: q,
+      now,
+      answerTimeMs,
+      sourceType: card.origin === 'mistake' ? 'exam_mistake' : 'flashcard',
+      revealedFull: Boolean(fc.flipped),
+      examModeId: state.examPick?.id || null
+    });
+    state.cards = state.cards.map(c => c.id === card.id ? next : c);
+    state.days = await getDays();
+    fc.done++; if (q >= 3) fc.right++;
+    if (q < 3) fc.queue.push(card.id);              // forgotten: see it again at the end of this session
+    fc.i++; fc.flipped = false; fc.shownAt = Date.now();
+    render();
+  } finally { fc.grading = false; }
 }
 const cardText = t => esc(t).replace(/\n/g, '<br>');
 function viewCards() {
@@ -2639,6 +2651,7 @@ const actions = {
   async wipeAll() {
     if (!confirm('Delete ALL Prvlar data on this device (documents, notes, flashcards, tests, planner, progress, chats, settings, keys and reports)? This cannot be undone. Make a backup first if you want to keep anything.')) return;
     if (!confirm('Are you sure? Everything on this device will be deleted.')) return;
+    try { signOut(); } catch { /* signed out */ }
     await wipeDevice(); location.hash = ''; location.reload();
   },
   cloudDelete: () => { if (!confirm('Delete everything Prvlar stored in your Google Drive, turn off sync and sign out (Google access is revoked)? Your study data on this device is kept; AI answer reports and crash logs on this device are deleted (reports already sent to the developer stay with the developer; ask by email to have them removed).')) return; cloudDo(async () => { const n = await deleteCloudData(); deleteAllReports(); setCrashEnabled(false); localStorage.removeItem('prvlar-report-log'); await refreshOwner().catch(() => {}); toast(`Deleted ${n} file${n === 1 ? '' : 's'} from your Drive. Sync is off and you are signed out.`, 'ok'); }); },
