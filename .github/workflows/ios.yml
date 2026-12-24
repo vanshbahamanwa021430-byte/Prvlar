@@ -1,33 +1,50 @@
-# iOS (PUBLIC edition, bundle id com.knowledgeatlas.app). Always builds an unsigned Simulator app.
-# If signing secrets are set (IOS_CERT_P12_BASE64, IOS_CERT_PASSWORD, IOS_PROFILE_BASE64, IOS_TEAM_ID), also an .ipa.
+# iOS source scaffold build (manual workflow_dispatch only — iOS is not yet shipped).
+# Always builds an unsigned Simulator app; if signing secrets are set, also builds an .ipa artifact.
 name: iOS build
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   ios:
-    runs-on: macos-latest
+    runs-on: macos-15
+    timeout-minutes: 45
+    permissions:
+      contents: read
     env:
       HAS_SIGNING: ${{ secrets.IOS_CERT_P12_BASE64 != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 20
-          cache: npm
-      - run: npm ci
+          persist-credentials: false
+
+      - name: Set up Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - run: npm ci --no-audit --no-fund
       - run: npm run ios:sync
+
       - name: Simulator build (unsigned)
         run: |
           cd ios/App
           xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
           cd build/Build/Products/Release-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/Prvlar-ios-simulator.zip" App.app
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload Simulator artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: Prvlar-ios-simulator
           path: Prvlar-ios-simulator.zip
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Signed .ipa (only with signing secrets)
         if: env.HAS_SIGNING == 'true'
         env:
@@ -37,16 +54,21 @@ jobs:
           TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
         run: |
           KC=$RUNNER_TEMP/build.keychain; security create-keychain -p ci "$KC"; security unlock-keychain -p ci "$KC"; security default-keychain -s "$KC"
-          echo "$P12" | base64 --decode > $RUNNER_TEMP/cert.p12
-          security import $RUNNER_TEMP/cert.p12 -k "$KC" -P "$P12_PASS" -T /usr/bin/codesign; security set-key-partition-list -S apple-tool:,apple: -s -k ci "$KC"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$P12_PASS" -T /usr/bin/codesign; security set-key-partition-list -S apple-tool:,apple: -s -k ci "$KC"
+          rm -f "$RUNNER_TEMP/cert.p12"
           mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles; echo "$PROFILE" | base64 --decode > ~/Library/MobileDevice/Provisioning\ Profiles/ka.mobileprovision
           cd ios/App
-          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -archivePath $RUNNER_TEMP/App.xcarchive DEVELOPMENT_TEAM=$TEAM_ID archive
-          /usr/libexec/PlistBuddy -c "Clear dict" -c "Add :method string app-store" -c "Add :teamID string $TEAM_ID" $RUNNER_TEMP/export.plist
-          xcodebuild -exportArchive -archivePath $RUNNER_TEMP/App.xcarchive -exportOptionsPlist $RUNNER_TEMP/export.plist -exportPath $RUNNER_TEMP/ipa
-          cp $RUNNER_TEMP/ipa/*.ipa "$GITHUB_WORKSPACE/Prvlar.ipa"
-      - if: env.HAS_SIGNING == 'true'
-        uses: actions/upload-artifact@v4
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -archivePath "$RUNNER_TEMP/App.xcarchive" DEVELOPMENT_TEAM="$TEAM_ID" archive
+          /usr/libexec/PlistBuddy -c "Clear dict" -c "Add :method string app-store" -c "Add :teamID string $TEAM_ID" "$RUNNER_TEMP/export.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/ipa"
+          cp "$RUNNER_TEMP"/ipa/*.ipa "$GITHUB_WORKSPACE/Prvlar.ipa"
+
+      - name: Upload signed IPA artifact
+        if: env.HAS_SIGNING == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: Prvlar-ios-ipa
           path: Prvlar.ipa
+          if-no-files-found: error
+          retention-days: 14

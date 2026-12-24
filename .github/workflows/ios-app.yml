@@ -1,38 +1,51 @@
 name: Build Prvlar iPhone app
-# Builds an unsigned .ipa for iPhone and iPad (iOS 14 or later). Install it with Sideloadly or AltStore,
-# which sign it with your own Apple ID (see VERIFY_AND_BUILD.md). Run it from the Actions tab.
+# Builds an unsigned .ipa scaffold from the iOS source project (manual workflow_dispatch only — iOS is not yet shipped).
 on:
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   ios:
-    # Xcode only runs on macOS. On a private repository, macOS minutes count 10x against the free allowance.
     runs-on: macos-15
     timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
-      - name: Set up Node 22
-        uses: actions/setup-node@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: '22'
+          persist-credentials: false
+
+      - name: Set up Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
       - name: Install JavaScript dependencies
-        run: npm install --no-audit --no-fund
-      - name: Check source and run tests
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint, check source and run tests
         run: |
+          npm run lint
           npm run check
           npm test
+
       - name: Build web assets
         run: npm run build
+
       - name: Generate the Xcode project
         run: |
           npx cap add ios
           node scripts/native-assets.mjs ios
           npx cap sync ios
           test -d ios/App/App.xcworkspace || { echo 'ERROR: ios/App/App.xcworkspace missing (CocoaPods install failed?)'; exit 1; }
+
       - name: Show Xcode version
         run: xcodebuild -version
+
       - name: Build the app without signing
         shell: bash
         run: |
@@ -42,6 +55,7 @@ jobs:
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             archive
+
       - name: Package the unsigned IPA
         shell: bash
         run: |
@@ -51,8 +65,9 @@ jobs:
           cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/Prvlar-unsigned.ipa" Payload)
           ls -lh Prvlar-unsigned.ipa
+
       - name: Upload the IPA
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: Prvlar-iOS-unsigned-IPA
           path: Prvlar-unsigned.ipa
