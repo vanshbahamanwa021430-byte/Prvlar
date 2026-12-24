@@ -1,5 +1,24 @@
-// Desktop network guards (0.9.9 review M3 + M4). Plain Node (no Electron imports) so tests can run it.
+// Desktop network & CSP guards (0.9.9 M3 + M4; 1.0 M0.2 hardening). Plain Node (no Electron imports) so tests can run it.
 const http = require('http'), crypto = require('crypto');
+
+// 1.0 M0.2: Main window CSP drops broad 'unsafe-eval' (keeping 'wasm-unsafe-eval' for Pyodide/OCR/SQLite WASM).
+// Only the air-gapped /js-sandbox-worker.js dedicated worker receives JS_WORKER_CSP.
+const MAIN_CSP = [
+  "default-src 'self'",
+  "script-src 'self' blob: 'wasm-unsafe-eval' https://open.spotify.com https://accounts.google.com",
+  "frame-src https://open.spotify.com",
+  "media-src 'self' blob: mediastream:",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://upload.wikimedia.org https://*.googleusercontent.com",
+  "font-src 'self' data:",
+  "worker-src 'self' blob:",
+  "connect-src 'self' https://*.workers.dev https://api.openai.com https://generativelanguage.googleapis.com https://api.groq.com https://www.googleapis.com https://commons.wikimedia.org https://api.github.com https://script.google.com https://script.googleusercontent.com https://docs.google.com",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'"
+].join('; ');
+
+const JS_WORKER_CSP = "default-src 'none'; script-src 'self' 'unsafe-eval'; connect-src 'none'";
 
 // ---- M4: which URLs the page may POST AI requests to ----
 const PRIVATE = /^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|\[?::ffff:|\[?::1\]?$|\[?f[cd][0-9a-f]{2}:|\[?fe80:)/i;
@@ -12,6 +31,20 @@ function aiUrlAllowed(u, local = false) {
   if (isLocal) return local;
   if (PRIVATE.test(host) || host.endsWith('.local') || host.endsWith('.internal') || !host.includes('.')) return false;   // no LAN
   return true;
+}
+
+// 1.0 M0.2: External navigation / window.open allowlist — only https: (public hosts) and mailto: may open externally.
+function externalUrlAllowed(rawUrl) {
+  try {
+    const u = new URL(String(rawUrl || '').trim());
+    if (u.username || u.password) return false;
+    if (u.protocol === 'mailto:') return /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(u.pathname);
+    if (u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase();
+    return Boolean(host && host.includes('.') && !PRIVATE.test(host) && !host.endsWith('.local') && !host.endsWith('.internal'));
+  } catch {
+    return false;
+  }
 }
 
 // ---- M3: Google sign-in in the system browser ----
@@ -74,10 +107,12 @@ function googleSignIn(req, deps) {
     });
   });
 }
-// ECC M5 (0.9.9): the past-paper importer may fetch public http(s) pages only (same private-host rules as AI).
+
+// ECC M5 (0.9.9) + 1.0 M0.2: the past-paper importer fetches public https:// pages only (no cleartext http, no private hosts).
 function publicUrlAllowed(u) {
-  if (u.username || u.password || (u.protocol !== 'https:' && u.protocol !== 'http:')) return false;
+  if (u.username || u.password || u.protocol !== 'https:') return false;
   const host = u.hostname.toLowerCase();
   return !(host === 'localhost' || PRIVATE.test(host) || /^\[/.test(host) || host.endsWith('.local') || host.endsWith('.internal') || !host.includes('.'));
 }
-module.exports = { aiUrlAllowed, publicUrlAllowed, googleSignIn, pkcePair };
+
+module.exports = { MAIN_CSP, JS_WORKER_CSP, aiUrlAllowed, externalUrlAllowed, publicUrlAllowed, googleSignIn, pkcePair };

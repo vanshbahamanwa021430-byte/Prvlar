@@ -1,0 +1,28 @@
+{
+  "appId": "com.knowledgeatlas.app",
+  "appName": "Prvlar (Dev)",
+  "webDir": "dist",
+  "backgroundColor": "#4A0E18",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  },
+  "android": {
+    "adjustMarginsForEdgeToEdge": "auto",
+    "backgroundColor": "#4A0E18"
+  },
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": true
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_atlas",
+      "iconColor": "#2F6BFF"
+    },
+    "Keyboard": {
+      "resize": "native",
+      "resizeOnFullScreen": true
+    }
+  }
+}

@@ -4,8 +4,7 @@
   "webDir": "dist",
   "backgroundColor": "#4A0E18",
   "server": {
-    "androidScheme": "https",
-    "cleartext": true
+    "androidScheme": "https"
   },
   "android": {
     "adjustMarginsForEdgeToEdge": "auto",

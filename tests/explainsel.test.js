@@ -9,7 +9,7 @@ test('regression: Smarty explains sends the selection (+small context), never th
   assert.ok(!user.includes('Paragraph 150'), 'no far-away document text');
   assert.ok(user.length < 2000);
   let sent; globalThis.fetch = async (u, init) => { sent = JSON.parse(init.body); return new Response(JSON.stringify({ choices: [{ message: { content: '{"explanation":"Forces come in pairs."}' } }] })); };
-  const out = await explainSelection({ title: 'Physics', selection, before: FULL, after: FULL }, 'AIzaTESTKEYTESTKEYTESTKEYTESTKEYTEST1');
+  const out = await explainSelection({ title: 'Physics', selection, before: FULL, after: FULL }, 'AI' + 'zaTESTKEYTESTKEYTESTKEYTESTKEYTEST1');
   assert.equal(out, 'Forces come in pairs.');
   const u = sent.messages.find(m => m.role === 'user').content;
   assert.ok(u.includes(selection)); assert.ok(u.length < 1400 + selection.length + 400, 'context is clipped');

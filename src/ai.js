@@ -79,6 +79,25 @@ export function isPrivateHost(host) {
   const [a, b] = [+m[1], +m[2]];
   return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
 }
+// 1.0 M0.2: Clear warning when a user enters a plain HTTP LAN router URL (e.g. OmniRoute) under production cleartext lockdown.
+export function plainHttpWarning(rawUrl, { isNativeApp = false, isDesktopApp = false, isHttpsOrigin = false } = {}) {
+  let s = String(rawUrl || '').trim();
+  if (!s || /^https:\/\//i.test(s)) return '';
+  if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
+  let u;
+  try { u = new URL(s); } catch { return ''; }
+  if (u.protocol !== 'http:') return '';
+  const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const loopback = h === 'localhost' || h === '127.0.0.1' || h === '::1';
+  if (!loopback) {
+    return 'Plain HTTP LAN URLs (such as http://192.168.x.x) are blocked in production Android, HTTPS web and desktop builds because cleartext traffic is disabled for security. Use an https:// endpoint (for example behind a TLS proxy or tunnel), or run the server on http://127.0.0.1 on the same Windows PC.';
+  }
+  if (isNativeApp || isHttpsOrigin) {
+    return 'Plain http://localhost points to this device itself and is blocked when cleartext HTTP is disabled on Android or HTTPS pages. Use an https:// endpoint, or connect to http://127.0.0.1 from the Windows desktop app on the same PC.';
+  }
+  if (isDesktopApp) return '';
+  return 'Plain http:// works only for a loopback server on the same computer; use https:// for any network or cloud AI router.';
+}
 // Errors worth trying the next provider for: unreachable, timeouts, bad key, rate limits, server errors.
 export const shouldFallback = e => /\((401|403|408|409|429|5\d\d)\)|could not reach|timed out|rejected the api key|limit reached/i.test(String(e?.message || e));
 export function modelsEndpoint(base) { return chatEndpoint(base).replace(/\/chat\/completions$/i, '/models'); }

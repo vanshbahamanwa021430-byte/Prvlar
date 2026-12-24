@@ -10,4 +10,10 @@ scripts/.render.html
 /dist-web/
 /release-public/
 .env
+.env.local
+.env.*.local
+*.jks
+*.keystore
+*.p12
+*.pfx
 resources/android-debug.keystore
