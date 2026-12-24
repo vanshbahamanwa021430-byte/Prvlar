@@ -1,33 +1,50 @@
 name: Build Prvlar Windows installer
 on:
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
+    permissions:
+      contents: read
     env:
-      CSC_IDENTITY_AUTO_DISCOVERY: 'false'   # unsigned personal build
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
-      - name: Set up Node 22
-        uses: actions/setup-node@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: '22'
+          persist-credentials: false
+
+      - name: Set up Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
       - name: Install JavaScript dependencies
-        run: npm install --no-audit --no-fund
-      - name: Check source and run tests
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint, check source and run tests
+        shell: bash
         run: |
+          npm run lint
           npm run check
           npm test
+
       - name: Build web assets and NSIS installer
+        shell: bash
         run: npm run package:win
+
       - name: Upload installer
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: Prvlar-Windows-installer
-          path: release/*.exe
+          path: |
+            release-public/*.exe
+            release-public/*-windows-x64.zip
           if-no-files-found: error
           retention-days: 14

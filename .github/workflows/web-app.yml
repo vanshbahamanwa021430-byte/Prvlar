@@ -1,45 +1,56 @@
 name: Build Prvlar web app
 # The installable web version: works in any current browser and can be added to an iPhone or Android
 # home screen without an app store. Always uploads a zip you can host anywhere. Also publishes to
-# GitHub Pages, but only when Pages is switched on with Source "GitHub Actions"
-# (Settings > Pages; needs a public repository, or a paid plan for private ones). Otherwise the
-# publish job is skipped instead of failing.
+# GitHub Pages when Pages is switched on with Source "GitHub Actions".
 on:
   workflow_dispatch:
+
 permissions:
   contents: read
-  pages: write
-  id-token: write
+
 concurrency:
   group: pages
   cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     outputs:
       pages: ${{ steps.pages.outputs.enabled }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
-      - name: Set up Node 22
-        uses: actions/setup-node@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: '22'
+          persist-credentials: false
+
+      - name: Set up Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
       - name: Install JavaScript dependencies
-        run: npm install --no-audit --no-fund
-      - name: Check source and run tests
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint, check source and run tests
         run: |
+          npm run lint
           npm run check
           npm test
+
       - name: Build web app
         run: npm run build
+
       - name: Upload web app files
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: Prvlar-web
           path: dist
           if-no-files-found: error
           retention-days: 14
+
       - name: Check whether GitHub Pages is switched on
         id: pages
         env:
@@ -51,21 +62,27 @@ jobs:
             echo "GitHub Pages is on with Source: GitHub Actions, so the site will be published."
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=GitHub Pages not published::Pages is off for this repository (or its Source is not 'GitHub Actions'). The web app is still in the Prvlar-web download above. To publish it, open Settings > Pages and set Source to GitHub Actions (needs a public repository or a paid plan), then run this workflow again."
+            echo "::notice title=GitHub Pages not published::Pages is off for this repository (or its Source is not 'GitHub Actions'). The web app is still in the Prvlar-web download above."
           fi
+
       - name: Prepare GitHub Pages upload
         if: steps.pages.outputs.enabled == 'true'
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist
+
   pages:
     needs: build
     if: needs.build.outputs.pages == 'true'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - name: Publish to GitHub Pages
         id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

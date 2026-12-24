@@ -3,7 +3,7 @@
   command = "npm ci && npm run build:web"
   publish = "dist-web"
 [build.environment]
-  NODE_VERSION = "20"
+  NODE_VERSION = "24"
 [[headers]]
   for = "/sw.js"
   [headers.values]

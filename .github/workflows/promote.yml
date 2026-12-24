@@ -1,35 +1,71 @@
-# 0.9.10: a tagged build is uploaded as a PRE-RELEASE for the owner to test. It is promoted to the latest release only
-# when the owner has approved this exact version + build (Developer panel › Release approval, recorded by the proxy).
+# Tagged builds are published as a PRE-RELEASE for the owner to test. A release is promoted to Latest only
+# when the owner has approved this exact version + build (Developer panel > Release approval, recorded by the proxy).
 name: Promote approved release
 on:
   workflow_dispatch:
     inputs:
-      tag: { description: 'Tag to promote (e.g. v0.9.10)', required: true }
+      tag:
+        description: 'Tag to promote (e.g. v1.0.0)'
+        required: true
   schedule:
     - cron: '*/30 * * * *'
+
 permissions:
-  contents: write
+  contents: read
+
 jobs:
-  promote:
+  check-approval:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.t.outputs.tag }}
+      approved: ${{ steps.ok.outputs.ok }}
     steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - name: Pick the tag
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Pick target pre-release tag
         id: t
-        env: { GH_TOKEN: '${{ github.token }}' }
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
-          TAG="${{ github.event.inputs.tag }}"
-          if [ -z "$TAG" ]; then TAG=$(gh release list -R "$GITHUB_REPOSITORY" --json tagName,isPrerelease -q '[.[]|select(.isPrerelease)][0].tagName'); fi
+          TAG="$INPUT_TAG"
+          if [ -z "$TAG" ]; then
+            TAG=$(gh release list -R "$GITHUB_REPOSITORY" --json tagName,isPrerelease -q '[.[]|select(.isPrerelease)][0].tagName')
+          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
       - name: Check owner approval for this version + build
         if: steps.t.outputs.tag != ''
         id: ok
+        env:
+          TAG_V: ${{ steps.t.outputs.tag }}
         run: |
-          git checkout -q "${{ steps.t.outputs.tag }}"
-          if node scripts/check-approval.mjs "${TAG_V#v}" "$(git rev-parse --short=12 HEAD)"; then echo "ok=true" >> "$GITHUB_OUTPUT"; fi
-        env: { TAG_V: '${{ steps.t.outputs.tag }}' }
-      - name: Promote to latest
-        if: steps.ok.outputs.ok == 'true'
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release edit "${{ steps.t.outputs.tag }}" -R "$GITHUB_REPOSITORY" --prerelease=false --latest
+          git checkout -q "$TAG_V"
+          if node scripts/check-approval.mjs "${TAG_V#v}" "$(git rev-parse --short=12 HEAD)"; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  promote-release:
+    needs: check-approval
+    if: needs.check-approval.outputs.approved == 'true' && needs.check-approval.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Promote pre-release to latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_V: ${{ needs.check-approval.outputs.tag }}
+        run: gh release edit "$TAG_V" -R "$GITHUB_REPOSITORY" --prerelease=false --latest
