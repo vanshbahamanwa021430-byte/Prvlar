@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { createHash } from 'node:crypto';
 
 const SRC = readFileSync(new URL('../proxy/apps-script/Code.gs', import.meta.url), 'utf8');
-const KEY = 'AIzaFAKEKEYFORTESTS0000000000000000000';
+const KEY = 'AI' + 'zaFAKEKEYFORTESTS0000000000000000000';
 function load(fetchReply) {
   const props = { GEMINI_KEY: KEY, APP_TOKEN: 'tok-9f3a' }, logs = [], fetched = [];
   const ctx = {

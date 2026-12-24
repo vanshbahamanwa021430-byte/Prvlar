@@ -1,6 +1,6 @@
 // Windows desktop shell. Serves the built web app from a privileged app:// scheme (not file://) so that
 // ES modules, web workers (pdf.js) and IndexedDB behave exactly as in a normal secure origin.
-const { aiUrlAllowed, publicUrlAllowed, googleSignIn } = require('./net-guard.cjs');
+const { MAIN_CSP, JS_WORKER_CSP, aiUrlAllowed, externalUrlAllowed, publicUrlAllowed, googleSignIn } = require('./net-guard.cjs');
 const { app, BrowserWindow, session, protocol, net, ipcMain, shell } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -19,18 +19,6 @@ try {
 
 const DIST = path.join(__dirname, '..', 'dist');   // the public installer maps dist-web here
 const ORIGIN = 'app://atlas/';
-const CSP = [
-  "default-src 'self'",
-  "script-src 'self' blob: 'wasm-unsafe-eval' 'unsafe-eval' https://open.spotify.com https://accounts.google.com",   // blob: = the owner pack's decrypted module
-  "frame-src https://open.spotify.com",
-  "media-src 'self' blob: mediastream:",   // unsafe-eval: Smarty Code runs student JavaScript in a sandboxed worker
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://upload.wikimedia.org https://*.googleusercontent.com",
-  "font-src 'self' data:",
-  "worker-src 'self' blob:",
-  "connect-src 'self' https://*.workers.dev https://api.openai.com https://generativelanguage.googleapis.com https://api.groq.com https://www.googleapis.com https://commons.wikimedia.org https://api.github.com https://script.google.com https://script.googleusercontent.com https://docs.google.com",
-  "object-src 'none'", "base-uri 'none'", "form-action 'none'"
-].join('; ');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 
@@ -50,17 +38,13 @@ if (!app.requestSingleInstanceLock()) {
       if (full !== DIST && !full.startsWith(DIST + path.sep)) return new Response('Forbidden', { status: 403 });   // block ../ traversal
       const res = await net.fetch(pathToFileURL(full).toString());
       const headers = new Headers(res.headers);
-      headers.set('Content-Security-Policy', CSP);
+      headers.set('Content-Security-Policy', rel === '/js-sandbox-worker.js' ? JS_WORKER_CSP : MAIN_CSP);
       return new Response(res.body, { status: res.status, headers });
     });
 
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
 
-    // Google sign-in on desktop (0.9.9, review M3). Two flows, neither puts a token in a URL query string:
-    //  - Desktop OAuth client configured (VITE_GOOGLE_DESKTOP_CLIENT_ID): authorization-code flow with PKCE (S256) on an
-    //    ephemeral loopback port (http://127.0.0.1:<random>/oauth), code exchanged here in the main process.
-    //  - Otherwise (web client, unchanged Google settings): implicit flow on the registered http://localhost:53682/oauth;
-    //    the token fragment is POSTed to /done (body, not query), checked against state + nonce.
+    // Google sign-in on desktop (0.9.9, review M3).
     ipcMain.handle('google:token', async (event, req) => {
       if (!event.senderFrame || !event.senderFrame.url.startsWith(ORIGIN)) return { error: 'forbidden' };
       return googleSignIn(req || {}, { openExternal: u => shell.openExternal(u), fetch: (u, o) => net.fetch(u, o) });
@@ -83,13 +67,12 @@ if (!app.requestSingleInstanceLock()) {
       }
     });
 
-    // Past-paper importer: GET only, public web pages (no local-network addresses).
+    // Past-paper importer: GET only, public https:// web pages (no cleartext http, no local-network addresses).
     ipcMain.handle('net:get', async (event, req) => {
       try {
         if (!String(event.senderFrame?.url || '').startsWith(ORIGIN)) return { error: 'forbidden' };
         const u = new URL(String(req?.url));
-        if (u.protocol !== 'https:' && u.protocol !== 'http:') return { error: 'forbidden' };
-        if (!publicUrlAllowed(u)) return { error: 'forbidden' };   // public pages only (ECC M5)
+        if (u.protocol !== 'https:' || !publicUrlAllowed(u)) return { error: 'forbidden' };
         const timeout = Math.min(Math.max(Number(req.timeout) || 60000, 5000), 120000);
         let res, url = u, hops = 0;
         for (;;) {   // follow redirects by hand so every hop is re-checked
@@ -107,14 +90,26 @@ if (!app.requestSingleInstanceLock()) {
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, preload: path.join(__dirname, 'preload.cjs') }
     });
     win.once('ready-to-show', () => win.show());
-    // Only the "Message on WhatsApp" link may leave the app; it opens in the default browser or WhatsApp.
-    const external = url => /^https:\/\/(wa\.me|api\.whatsapp\.com)\//.test(url);
     win.webContents.setWindowOpenHandler(({ url }) => {
-      // Spotify login opens in an app window (same session/cookies as the Spotify embed), everything else in the browser.
-      if (/^https:\/\/accounts\.spotify\.com\//.test(url)) return { action: 'allow', overrideBrowserWindowOptions: { width: 480, height: 720, autoHideMenuBar: true } };
-      if (external(url)) shell.openExternal(url); return { action: 'deny' };
+      // Spotify login opens in a sandboxed app window (same session/cookies as the Spotify embed); safe https:/mailto: open in system browser.
+      if (/^https:\/\/accounts\.spotify\.com\//.test(url)) {
+        return {
+          action: 'allow',
+          overrideBrowserWindowOptions: {
+            width: 480, height: 720, autoHideMenuBar: true,
+            webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true }
+          }
+        };
+      }
+      if (externalUrlAllowed(url)) shell.openExternal(url);
+      return { action: 'deny' };
     });
-    win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(ORIGIN)) { e.preventDefault(); if (external(url)) shell.openExternal(url); } });
+    win.webContents.on('will-navigate', (e, url) => {
+      if (!url.startsWith(ORIGIN)) {
+        e.preventDefault();
+        if (externalUrlAllowed(url)) shell.openExternal(url);
+      }
+    });
     win.loadURL(ORIGIN + 'index.html');
   });
 

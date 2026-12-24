@@ -3,6 +3,7 @@ import { uuid } from './platform.js';
 import { needsOcr, ocrPdf, ocrImage } from './ocr.js';
 import { layoutText, pdfHeadingSections } from './pdflayout.js';
 import { toLines, questionRegions } from './figures.js';
+import { preloadSanitizer, sanitizeDocxHtml } from './sanitize.js';
 
 const OCR_FAIL = 'No readable text was found, even after scanning the pages for text (OCR). Try a clearer scan or photo.';
 
@@ -20,9 +21,9 @@ function loadPdfjs() {
 
 const firstLine = t => (t.split('\n').find(l => l.trim()) || '').trim();
 
-// Convert Word HTML to text that keeps real heading levels as "#" markers.
+// Convert Word HTML to text that keeps real heading levels as "#" markers (sanitized via DOMPurify first).
 function htmlToMarkedText(html) {
-  const dom = new DOMParser().parseFromString(html, 'text/html');
+  const dom = new DOMParser().parseFromString(sanitizeDocxHtml(html), 'text/html');
   return [...dom.body.children].map(el => {
     if (/^H[1-6]$/.test(el.tagName)) return '#'.repeat(Number(el.tagName[1])) + ' ' + el.textContent.trim();
     if (el.tagName === 'UL' || el.tagName === 'OL') return [...el.children].map(li => '• ' + li.textContent.trim()).join('\n');
@@ -94,8 +95,8 @@ export async function parseFile(file) {
   if (ext === 'txt' || ext === 'md') {
     sections = splitSections(await file.text());
   } else if (ext === 'docx') {
-    const mammoth = (await import('mammoth')).default;   // perf: loaded on first DOCX import
-    const { value } = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() });
+    const [mammothMod] = await Promise.all([import('mammoth'), preloadSanitizer()]);   // perf: loaded on first DOCX import
+    const { value } = await mammothMod.default.convertToHtml({ arrayBuffer: await file.arrayBuffer() });
     sections = splitSections(htmlToMarkedText(value));
   } else if (ext === 'pdf') {
     const pdfjs = await loadPdfjs();

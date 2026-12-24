@@ -3,22 +3,12 @@
 // the user's own Judge0-compatible runner (URL + key in Settings) or an AI dry run that is clearly labelled "simulated".
 import { pyHarness, findFn } from './code.js';
 
-const JS_WORKER = `
-for (const k of ['fetch','XMLHttpRequest','WebSocket','EventSource','importScripts','indexedDB','caches','BroadcastChannel']) { try { self[k] = undefined; } catch {} }
-const out = []; const fmt = a => a.map(x => typeof x === 'string' ? x : (() => { try { return JSON.stringify(x); } catch { return String(x); } })()).join(' ');
-console.log = console.info = console.warn = console.error = (...a) => { if (out.length < 200) out.push(fmt(a)); };
-onmessage = e => { const { code, fn, cases } = e.data; let f;
-  try { f = new Function(code + '\\n;return typeof ' + fn + ' === "function" ? ' + fn + ' : undefined;')(); }
-  catch (err) { postMessage({ compile: String(err && err.message || err), out }); return; }
-  if (typeof f !== 'function') { postMessage({ compile: 'Could not find a function named ' + fn + '.', out }); return; }
-  const results = cases.map(args => { try { const v = f(...JSON.parse(JSON.stringify(args))); return { ok: true, value: v === undefined ? null : JSON.parse(JSON.stringify(v)) }; } catch (err) { return { ok: false, error: (err && err.name ? err.name + ': ' : '') + (err && err.message || err) }; } });
-  postMessage({ results, out });
-};`;
+const jsWorkerUrl = () => new URL('./js-sandbox-worker.js', location.href).href;
 
-function inWorker(src, msg, ms) {
+function inWorker(url, msg, ms) {
   return new Promise(resolve => {
-    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), w = new Worker(url);
-    const done = r => { clearTimeout(t); w.terminate(); URL.revokeObjectURL(url); resolve(r); };
+    const w = new Worker(url);
+    const done = r => { clearTimeout(t); w.terminate(); resolve(r); };
     const t = setTimeout(() => done({ timeout: true }), ms);
     w.onmessage = e => done(e.data); w.onerror = e => { e.preventDefault?.(); done({ compile: e.message || 'Worker error' }); };
     w.postMessage(msg);
@@ -26,7 +16,7 @@ function inWorker(src, msg, ms) {
 }
 export async function runJS(code, fnName, tests, ms = 4000) {
   const fn = findFn(code, 'javascript', fnName);
-  const r = await inWorker(JS_WORKER, { code, fn, cases: tests.map(t => t.args) }, ms);
+  const r = await inWorker(jsWorkerUrl(), { code, fn, cases: tests.map(t => t.args) }, ms);
   if (r.timeout) return { error: `Stopped after ${ms / 1000} s — is there an infinite loop?`, results: [], out: [] };
   if (r.compile) return { error: r.compile, results: [], out: r.out || [] };
   return { results: r.results, out: r.out };

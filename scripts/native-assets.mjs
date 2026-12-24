@@ -94,8 +94,13 @@ if (platform === 'android') {
   const manifest = R('android/app/src/main/AndroidManifest.xml');
   if (!readFileSync(manifest, 'utf8').includes('REQUEST_INSTALL_PACKAGES')) patch(manifest, s => s.replace(/(<uses-permission android:name="android.permission.INTERNET" \/>)/,
     '$1\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />'));
-  // Network policy (see resources/network_security_config.xml): lets the app reach an AI server on the local network.
-  copyFileSync(R('resources/network_security_config.xml'), R('android/app/src/main/res/xml/network_security_config.xml'));
+  // Production network policy (1.0 M0.2): enforce cleartextTrafficPermitted="false" in release Android builds.
+  const netXmlSrc = readFileSync(R('resources/network_security_config.xml'), 'utf8');
+  if (!/cleartextTrafficPermitted="false"/.test(netXmlSrc) || /cleartextTrafficPermitted="true"/.test(netXmlSrc)) {
+    throw Error('Release resources/network_security_config.xml must enforce cleartextTrafficPermitted="false".');
+  }
+  mkdirSync(R('android/app/src/main/res/xml'), { recursive: true });
+  writeFileSync(R('android/app/src/main/res/xml/network_security_config.xml'), netXmlSrc);
   // 0.9.10: the WebView resizes for the on-screen keyboard (with @capacitor/keyboard resize: native).
   patch(manifest, m => /windowSoftInputMode/.test(m) ? m.replace(/android:windowSoftInputMode="[^"]*"/, 'android:windowSoftInputMode="adjustResize"') : m.replace(/(<activity\b)/, '$1\n            android:windowSoftInputMode="adjustResize"'));
   if (!readFileSync(manifest, 'utf8').includes('networkSecurityConfig')) patch(manifest, s => s.replace('<application', '<application\n        android:networkSecurityConfig="@xml/network_security_config"'));
@@ -134,7 +139,7 @@ if (platform === 'android') {
   patch(join(app, 'Info.plist'), s => s.replace(/<\/dict>\s*<\/plist>\s*$/, `	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
-		<true/>
+		<false/>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>

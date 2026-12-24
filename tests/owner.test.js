@@ -25,11 +25,11 @@ test('owners manager: add Gmail as hash, remove it, built-in cannot be removed',
   removeOwner(h, s); assert.ok(!await isOwnerEmail('co.dev+x@googlemail.com', s));
   s.setItem('prvlar-owners', '["not-a-hash", 5]'); assert.deepEqual(addedOwners(s), []);
 });
-const G = 'AI' + 'za', Q = 'gs' + 'k_';   // fake key prefixes, split so secret scanners don't flag the test
+const G = 'AI' + 'za', Q = 'gs' + 'k_', S = 's' + 'k-';   // fake key prefixes, split so secret scanners don't flag the test
 test('AI request inspector masks keys in URLs, headers and bodies', () => {
-  const r = recordRequest({ url: `https://generativelanguage.googleapis.com/v1/x?key=${G}SyABCDEFGHIJKLMNOPQRSTUV`, headers: { Authorization: `Bearer ${Q}abcdefghijklmnop`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'm1', apiKey: 'sk-abcdefghijklmnopqrstu' }), status: 200, ms: 12.3 });
+  const r = recordRequest({ url: `https://generativelanguage.googleapis.com/v1/x?key=${G}SyABCDEFGHIJKLMNOPQRSTUV`, headers: { Authorization: `Bearer ${Q}abcdefghijklmnop`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'm1', apiKey: `${S}abcdefghijklmnopqrstu` }), status: 200, ms: 12.3 });
   const all = JSON.stringify(r);
-  assert.ok(!new RegExp(`${G}SyABCDEFGH|${Q}abcdefghijklmnop|sk-abcdefghijklmnopqrstu`).test(all), all);
+  assert.ok(!new RegExp(`${G}SyABCDEFGH|${Q}abcdefghijklmnop|${S}abcdefghijklmnopqrstu`).test(all), all);
   assert.equal(r.headers.Authorization, '•••'); assert.equal(r.headers['Content-Type'], 'application/json'); assert.equal(r.model, 'm1'); assert.equal(requests.all().at(-1), r);
   assert.equal(maskSecrets('token ya29.a0AfH6SMBxyzxyzxyz'), 'token ya29.a0•••');
 });

@@ -1,30 +1,55 @@
-name: Release signed Android APK
-# Push a tag like v0.8.1 (matching package.json "version") to build a release APK signed with YOUR release key
-# and attach it to a GitHub Release. The app's "Check for updates" reads that release.
-# Updates install over the old app and keep its data ONLY if every release uses the same key and a higher version.
+name: Release Prvlar (Android + Windows)
+# Push a tag like v1.0.0 (matching package.json "version") to build the signed Android APK + Windows NSIS/portable
+# artifacts in read-only build jobs, then publish them atomically from ONE dedicated publish-release job.
+# Updates install over the old Android app and keep its IndexedDB data ONLY when signed with the canonical release key (0E:AD:62:9A...).
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
-      tag: { description: 'Release tag (e.g. v0.9.5)', required: true }
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+
 permissions:
-  contents: write
+  contents: read
+
 jobs:
-  release:
+  build-android:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    permissions:
+      contents: read
+    outputs:
+      signed: ${{ steps.sec.outputs.ok }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with: { node-version: '22' }
-      - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: '21' }
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          persist-credentials: false
+
+      - name: Set up Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Set up Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
       - name: Check tag matches package.json version
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
           VER=$(node -p "require('./package.json').version")
-          REF="${{ github.event.inputs.tag || github.ref_name }}"; test "v$VER" = "$REF" || { echo "ERROR: tag $REF but package.json version is $VER. Bump package.json and tag v$VER."; exit 1; }
+          REF="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          test "v$VER" = "$REF" || { echo "ERROR: tag $REF but package.json version is $VER. Bump package.json and tag v$VER."; exit 1; }
           echo "VERSION=$VER" >> "$GITHUB_ENV"
+
       - name: Check signing secrets
         id: sec
         env:
@@ -35,24 +60,30 @@ jobs:
         run: |
           for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
             if [ -z "${!v}" ]; then
-              echo "::notice::Signing secret $v is not set, so no APK is built here. The release APK is signed locally and attached by hand."
-              echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+              echo "::notice::Signing secret $v is not set, so no signed release APK can be built in CI."
+              echo "ok=false" >> "$GITHUB_OUTPUT"
+              exit 0
             fi
           done
           echo "ok=true" >> "$GITHUB_OUTPUT"
+
       - name: Use the runner's Android SDK
         if: steps.sec.outputs.ok == 'true'
         run: |
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"; echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
           SDKMANAGER="$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-      - name: Install, check and test
+
+      - name: Install, lint, check and test
         if: steps.sec.outputs.ok == 'true'
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
+          npm run lint
           npm run check
           npm test
+
       - name: Build web app and Android project
         if: steps.sec.outputs.ok == 'true'
         run: |
@@ -60,11 +91,13 @@ jobs:
           npx cap add android
           node scripts/native-assets.mjs android
           npx cap sync android
+
       - name: Compile unsigned release APK
         if: steps.sec.outputs.ok == 'true'
         working-directory: android
         run: bash ./gradlew --no-daemon assembleRelease --stacktrace
-      - name: Align and sign (v1 + v2 + v3)
+
+      - name: Align (16 KB) and sign (v1 + v2 + v3) with canonical release key check
         if: steps.sec.outputs.ok == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -77,28 +110,110 @@ jobs:
           IN=android/app/build/outputs/apk/release/app-release-unsigned.apk
           OUT="Prvlar-$VERSION.apk"
           "$BT/zipalign" -f -P 16 4 "$IN" aligned.apk
+          "$BT/zipalign" -c -P 16 -v 4 aligned.apk | tail -n 5
           "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
             --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out "$OUT" aligned.apk
           rm -f "$RUNNER_TEMP/release.jks" aligned.apk "$OUT.idsig"
           "$BT/apksigner" verify -v "$OUT" | grep -E "Verified using v[123] "
-          "$BT/apksigner" verify --print-certs "$OUT" | grep -i "SHA-256" | head -1
+          CERTS=$("$BT/apksigner" verify --print-certs "$OUT")
+          echo "$CERTS" | grep -E "SHA-1|SHA-256"
+          echo "$CERTS" | grep -iq "0E:AD:62:9A" || { echo "ERROR: signing certificate SHA-1 does not match canonical release key prefix 0E:AD:62:9A"; exit 1; }
           "$BT/aapt2" dump badging "$OUT" | grep -E "^package|sdkVersion"
           if "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$OUT" | grep -qi testOnly; then echo "ERROR: testOnly set"; exit 1; fi
+          sha256sum "$OUT"
           echo "APK=$OUT" >> "$GITHUB_ENV"
-      - name: Show signing certificate (SHA-1, SHA-256)
+
+      - name: Upload signed Android APK artifact
         if: steps.sec.outputs.ok == 'true'
-        run: |
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BT/apksigner" verify --print-certs "$APK" | grep -E "SHA-1|SHA-256"
-      - uses: actions/upload-artifact@v4
-        if: steps.sec.outputs.ok == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: Prvlar-android-release
           path: ${{ env.APK }}
-      - name: Attach APK to the release (replaces the asset with the same name)
-        if: steps.sec.outputs.ok == 'true'
+          if-no-files-found: error
+          retention-days: 14
+
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          persist-credentials: false
+
+      - name: Set up Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Check tag matches package.json version
+        shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.inputs.tag || github.ref_name }}
-        run: gh release upload "$TAG" "$APK" --clobber -R "$GITHUB_REPOSITORY"
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          REF="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          test "v$VER" = "$REF" || { echo "ERROR: tag $REF but package.json version is $VER. Bump package.json and tag v$VER."; exit 1; }
+
+      - name: Install, lint, check and test
+        shell: bash
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm run check
+          npm test
+
+      - name: Package Windows NSIS installer and portable ZIP
+        shell: bash
+        run: npm run package:win
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: Prvlar-windows-release
+          path: |
+            release-public/Prvlar-*-windows-setup.exe
+            release-public/Prvlar-*-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-release:
+    needs: [build-android, build-windows]
+    if: needs.build-android.outputs.signed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download Android and Windows release artifacts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Compute SHA-256 checksums
+        run: |
+          cd release-assets
+          ls -lh
+          sha256sum Prvlar-*.apk Prvlar-*-windows-setup.exe Prvlar-*-windows-x64.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish pre-release assets via single publisher
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          prerelease: true
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/Prvlar-*.apk
+            release-assets/Prvlar-*-windows-setup.exe
+            release-assets/Prvlar-*-windows-x64.zip
+            release-assets/SHA256SUMS.txt

@@ -6,6 +6,7 @@ import './style.css';
 import { parseFile, outline, contextInfo, pdfText, renderPdfPage } from './documents.js';
 import { matchFigure } from './figures.js';
 import { splitBlocks, extractMath, sanitizeSvg, mathHTML, cachedDiagram, hydrateDiagrams, ready as visualsReady, preload as preloadVisuals, findCommonsImages } from './visuals.js';
+import { preloadSanitizer, sanitizeRichHtml, sanitizePreviewHtml, safeExternalUrl } from './sanitize.js';
 import { onOcrProgress, cancelOcr, ocrImage } from './ocr.js';
 // Scanning (OCR) progress: a small fixed bar outside the app's re-rendered markup, with Stop.
 onOcrProgress(p => {
@@ -20,7 +21,7 @@ import { EXTRA_KINDS, normalizeProfile, buildPlan, scoreQuestion, answerText, co
 import { getUrl } from './net.js';
 import { BACKUP_PREFS, db, wipeDevice, saveDocument, getDocuments, saveAttempt, getAttempts, getSetting, setSetting, requestPersistence, exportAll, importAll, getCards, saveCards, deleteCard, getSessions, saveSession, getPlans, savePlan, deletePlan, getDays, bumpDay, getProfiles, saveProfile, deleteProfile, getTraces, saveTrace, clearTraces, saveBlob, getBlob, deleteBlob } from './storage.js';
 import { chunkDocs, buildIndex, retrieve, searchTraces, traceFromAttempt, traceFromPractice, makeTrace, updateProfile, emptyProfile, weakTopics as tutorWeak, strongTopics, levelFor as tutorLevel, profileHint, practiceTargets } from './tutor.js';
-import { codePlan, codeTests, codeReview, codeExplain, codeLesson, codeSimulate, interviewProblem, generateExam, gradeWritten, explainSection, explainSelection, askSection, chatDocument, testConnection, describeAI, providerFor, isFreeLimit, setFreeProxy, organiseMap, organiseSize, makeFlashcards, SERVER_PRESETS, fetchModels, generatePlanExam, analysePapers, smartyAnswer, smartyPractice , setIdTokenSource , smartyJson , setEligibilitySource } from './ai.js';
+import { codePlan, codeTests, codeReview, codeExplain, codeLesson, codeSimulate, interviewProblem, generateExam, gradeWritten, explainSection, explainSelection, askSection, chatDocument, testConnection, describeAI, providerFor, plainHttpWarning, isFreeLimit, setFreeProxy, organiseMap, organiseSize, makeFlashcards, SERVER_PRESETS, fetchModels, generatePlanExam, analysePapers, smartyAnswer, smartyPractice , setIdTokenSource , smartyJson , setEligibilitySource } from './ai.js';
 import { matchSections, flatMap } from './aimap.js';
 import { flowchartSVG, defaultCollapsed, childrenMap, chartNodes, levelNames } from './flowchart.js';
 import { gradeMCQ, makeAttempt, isDue, EXAM_MINUTES, QUESTION_COUNT } from './engine.js';
@@ -311,7 +312,7 @@ const withoutTitle = (text, title) => {
 };
 // PDF text keeps the page's line breaks; join a line to the next when the sentence clearly carries on.
 const reflow = t => String(t).replace(/([^\n.:;!?])\n(?=[a-z(])/g, '$1 ');
-const paras = t => esc(t).split(/\n{2,}/).map(p => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
+const paras = t => sanitizePreviewHtml(esc(t).split(/\n{2,}/).map(p => `<p>${p.replace(/\n/g, '<br>')}</p>`).join(''));
 const docAttempts = id => state.attempts.filter(a => a.documentId === id);
 const attemptTitle = a => { const d = state.docs.find(x => x.id === a.documentId); return d ? docTitle(d) : fileTitle({ name: a.documentName || 'Document' }); };
 const studyable = d => outline(d).filter(n => n.id !== 'root' && n.text);
@@ -331,12 +332,13 @@ const fmtDay = ts => {
 const typeLabel = d => ({ pdf: 'PDF', docx: 'Word', pptx: 'PowerPoint' })[typeOf(d.name)] || (extOf(d.name) === 'md' ? 'Markdown' : 'Text');
 const btnIcon = (action, label, name, cls = 'icon-btn') => `<button class="${cls}" data-action="${action}" aria-label="${esc(label)}" title="${esc(label)}">${icon(name, 20)}</button>`;
 
-// AI answers: escaped text with paragraphs, "- " lists, **bold**, and [section] citations that open the section.
+// AI answers: escaped text with paragraphs, "- " lists, **bold**, and [section] citations that open the section, sanitized via DOMPurify.
 function fmtAnswer(text, doc) {
-  return splitBlocks(text).map(p => p.type === 'mermaid'
+  const html = splitBlocks(text).map(p => p.type === 'mermaid'
     ? (cachedDiagram(p.body) ? `<div class="mmd is-drawn" data-mmd="${encodeURIComponent(p.body)}" data-done="1">${cachedDiagram(p.body)}</div>` : `<div class="mmd" data-mmd="${encodeURIComponent(p.body)}"><span class="spin"></span> Drawing diagram…</div>`)
     : p.type === 'svg' ? (visualsReady() ? `<div class="ai-svg">${sanitizeSvg(p.body)}</div>` : '<div class="ai-svg"><span class="spin"></span></div>')
     : fmtText(p.body, doc)).join('');
+  return sanitizeRichHtml(html);
 }
 function fmtText(raw, doc) {
   const { text, math } = extractMath(raw);
@@ -852,7 +854,7 @@ ${p.assumptions?.length ? `<div class="status warn">${icon('alert', 18)}<p><b>As
 <details class="exam-src"><summary>Where this comes from</summary><p class="fine">${esc(p.coverage?.note || '')}</p>
 ${p.topics?.length ? `<p class="fine"><b>Most asked:</b> ${p.topics.slice(0, 8).map(t => esc(t.name) + (t.weight != null ? ` (${t.weight})` : '')).join(', ')}${p.topicsBasis ? ` — ${esc(p.topicsBasis)}` : ''}</p>` : ''}
 ${p.meta?.repeated?.length ? `<p class="fine"><b>Most repeated questions:</b></p><ol class="fine rep-list">${p.meta.repeated.slice(0, 5).map(r => `<li>${esc(r.question)} <span class="chip">×${r.times}</span></li>`).join('')}</ol>` : ''}
-<ul class="fine src-list">${p.sources.map(s => `<li>${esc(s.kind === 'official' ? 'Official' : s.kind === 'user' ? 'Your paper' : 'Analysis')}: ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || s.url)}</a>` : esc(s.title)}${s.years ? ` (${esc(s.years)})` : ''}</li>`).join('')}</ul></details></div>`;
+<ul class="fine src-list">${p.sources.map(s => { const su = safeExternalUrl(s.url, { allowMailto: false }); return `<li>${esc(s.kind === 'official' ? 'Official' : s.kind === 'user' ? 'Your paper' : 'Analysis')}: ${su ? `<a href="${esc(su)}" target="_blank" rel="noopener">${esc(s.title || su)}</a>` : esc(s.title || s.url)}${s.years ? ` (${esc(s.years)})` : ''}</li>`; }).join('')}</ul></details></div>`;
 }
 
 function examPickerHTML() {
@@ -1177,25 +1179,27 @@ ${docsOnlyToggle()}<p class="fine">Uses ${esc(aiName())}. Text from this documen
 const FB_NAME = { gemini: 'Google AI key (AIza…)', groq: 'Fast AI key (gsk_…)', custom: 'Custom endpoint' };
 function fallbackHTML() {
   const f = state.fb;
+  const fbWarn = plainHttpWarning(f.url, { isNativeApp: isNative(), isDesktopApp: isElectron(), isHttpsOrigin: location.protocol === 'https:' });
   return `<details class="fb-box"${f.on ? ' open' : ''}><summary><b>Backup services (fallback)</b></summary>
 <label class="toggle-row"><span><b>If a service fails, try the next one</b><span>Used when a service can’t be reached, rejects the key or hits its limit.</span></span><input type="checkbox" id="fb-on"${f.on ? ' checked' : ''}><span class="switch${f.on ? ' is-on' : ''}" aria-hidden="true"><span></span></span></label>
 <ol class="fb-order">${f.order.map((id, i) => `<li><span>${i + 1}. ${FB_NAME[id]}</span>${i ? `<button class="icon-btn soft" data-fbup="${i}" aria-label="Move ${FB_NAME[id]} up">↑</button>` : ''}</li>`).join('')}</ol>
 <label class="field"><span>Google AI key, starts with AIza (backup)${packMark(f.gemini)}</span><input class="input" id="fb-gemini" type="password" value="${esc(f.gemini)}" placeholder="AIza…" autocomplete="off"></label>
 <label class="field"><span>Fast AI key, starts with gsk_ (backup)${packMark(f.groq)}</span><input class="input" id="fb-groq" type="password" value="${esc(f.groq)}" placeholder="gsk_…" autocomplete="off"></label>
-<label class="field"><span>Custom endpoint (standard chat API)${packMark(f.url)}</span><input class="input" id="fb-url" ${PACK_KEYS.has(f.url) ? 'type="password" ' : ''}value="${esc(f.url)}" placeholder="http://192.168.1.20:3001/v1" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<label class="field"><span>Custom endpoint (standard chat API)${packMark(f.url)}</span><input class="input" id="fb-url" ${PACK_KEYS.has(f.url) ? 'type="password" ' : ''}value="${esc(f.url)}" placeholder="https://your-server.example.com/v1" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<div class="status warn" id="fb-http-warn" role="alert"${fbWarn ? '' : ' hidden'}>${icon('alert', 18)}<p>${esc(fbWarn)}</p></div>
 <div class="row"><label class="field"><span>Endpoint key (optional)</span><input class="input" id="fb-key" type="password" value="${esc(f.key)}" autocomplete="off"></label><label class="field"><span>Model</span><input class="input" id="fb-model" value="${esc(f.model)}" placeholder="auto" autocomplete="off" autocapitalize="off"></label></div>
-<p class="fine">Plain http:// works only for this device and your local network; use https:// for internet addresses.${ED.serverNote}</p></details>`;
+<p class="fine">Use https:// for remote or network AI routers (http://127.0.0.1 works only on the same Windows PC).${ED.serverNote}</p></details>`;
 }
 const SERVER_HELP = {
-  litertlm: 'Runs a free open model on your own PC, offline and free, so no key is needed. On the PC run <code>litert-lm serve --host 0.0.0.0</code> (see the README). Use <code>gpu</code> instead of <code>cpu</code> in the model if your PC has a supported graphics card.',
+  litertlm: 'Runs a free open model on your own PC, offline and free, so no key is needed. On the PC run <code>litert-lm serve --host 127.0.0.1</code> (see the README). Use <code>gpu</code> instead of <code>cpu</code> in the model if your PC has a supported graphics card.',
   omniroute: 'Start the router and connect your free provider keys in its dashboard. Paste the server’s own API key below. Avoid routing paid subscriptions through it.',
-  custom: 'Any server that speaks the standard chat-completions format (/v1/chat/completions) works, on your PC or your network. Add its key if it needs one, then tap Fetch models or keep “auto”.'
+  custom: 'Any server that speaks the standard chat-completions format (/v1/chat/completions) works. Add its key if it needs one, then tap Fetch models or keep “auto”.'
 };
 function viewSettings() {
   const server = usingServer(), p = preset();
   const opts = [['cloud', 'Your own AI key (free or paid)'], ...Object.entries(SERVER_PRESETS).map(([k, v]) => [k, v.label + (SELF_HOSTED.includes(k) ? ' (self-hosted)' : '')])];
-  const port = (p.url.match(/:(\d+)\//) || [null, '3001'])[1];
   const sub = server ? `Connect to your ${SERVER_PRESETS[state.ai.mode]?.brand ? SERVER_PRESETS[state.ai.mode].brand : state.ai.mode === 'omniroute' ? 'AI router' : state.ai.mode === 'litertlm' ? 'offline model' : 'AI'} service` : 'Connect your own AI key (free or paid)';
+  const httpWarn = server && !p.free ? plainHttpWarning(state.ai.url.trim() || p.url, { isNativeApp: isNative(), isDesktopApp: isElectron(), isHttpsOrigin: location.protocol === 'https:' }) : '';
   const conn = state.conn ? `<div class="conn-box ${state.conn.ok ? 'ok' : 'err'}" role="status">${icon(state.conn.ok ? 'checkCircle' : 'alert', 22)}<div><b>${state.conn.ok ? 'Connected' : 'Not connected'}</b><span>${esc(state.conn.text)}</span></div></div>` : '';
   const theme = [['system', 'Device', 'Follows your phone'], ['light', 'Light', 'Bright and clear'], ['dark', 'Dark', 'Navy, easy at night'], ['aesthetic', 'Aesthetic', 'Soft pastels'], ['anime', 'Anime', 'Pink, purple and cyan'], ['glass', 'Glass', 'Frosted glass'], ['oldmoney', 'Old Money', 'Navy, ivory and gold'], ['vintage', 'Vintage', 'Stickers and paper'], ['royal', 'Royal', 'Maroon and gold'], ['royal-ivory', 'Royal Ivory', 'Ivory and gold, for daytime']];
   const rd = state.reading;
@@ -1213,6 +1217,7 @@ ${speechSupported() ? `<label class="field"><span>Read-aloud speed</span><select
 ${keyHelpHTML()}<section class="card ai-card" aria-labelledby="ai-h"><div class="ai-card-head"><span class="ai-tile">${icon('settings', 24)}</span><div><h1 id="ai-h">AI Settings</h1><p>${sub}</p></div></div>
 <label class="field"><span>Service</span><select class="input select" id="aimode">${opts.map(([v, l]) => `<option value="${v}"${state.ai.mode === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
 ${server ? `<label class="field"><span>API endpoint</span><input class="input" id="aiurl" value="${esc(state.ai.url)}" placeholder="${esc(p.url || 'https://your-server.com/v1')}" autocomplete="off" autocapitalize="off" inputmode="url" spellcheck="false"></label>` : ''}
+${server && !p.free ? `<div class="status warn" id="ai-http-warn" role="alert"${httpWarn ? '' : ' hidden'}>${icon('alert', 18)}<p>${esc(httpWarn)}</p></div>` : ''}
 <label class="field"><span>API key${state.ai.mode === 'litertlm' ? ' (leave empty)' : server ? ' (if your server needs one)' : ''}${packMark(state.key)}</span><div class="input-wrap"><input class="input" id="apikey" type="${state.showKey && !PACK_KEYS.has(state.key) ? 'text' : 'password'}" value="${esc(state.key)}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${server ? 'Optional' : 'Paste your key'}"><button class="eye" data-action="toggleKey" aria-label="${state.showKey ? 'Hide key' : 'Show key'}">${icon(state.showKey ? 'eyeOff' : 'eye', 20)}</button></div></label>
 ${!server ? `<p class="detected" id="detected"${state.key.trim() ? '' : ' hidden'}>${state.key.trim() ? `${icon('checkCircle', 16)}Detected: ${esc(providerFor(state.key).name)}` : ''}</p>` : ''}
 ${server ? `<label class="field"><span>Model</span><div class="composer"><input class="input" id="aimodel" list="aimodels" value="${esc(state.ai.model)}" placeholder="${esc(p.model || 'auto')}" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn outline sm" data-action="fetchModels"${state.busy ? ' disabled' : ''}>${state.busy === 'models' ? '<span class="spin"></span>' : icon('download', 16)}Fetch models</button></div><datalist id="aimodels"><option value="auto">${(state.models || []).map(m => `<option value="${esc(m)}">`).join('')}</datalist></label>${state.models ? `<p class="fine">${plural(state.models.length, 'model')} found. Pick one or keep “auto”.</p>` : ''}
@@ -1220,7 +1225,7 @@ ${server ? `<label class="field"><span>Model</span><div class="composer"><input 
 <label class="toggle-row"><span><b>Remember the key on this device</b><span>Saved only in this app’s storage on this device.</span></span><input type="checkbox" id="remember"${state.remember ? ' checked' : ''}><span class="switch${state.remember ? ' is-on' : ''}" aria-hidden="true"><span></span></span></label>
 <div class="conn-row"><span class="conn-label">${icon('plug', 20)}Test connection</span><button class="btn primary sm" data-action="testConn"${state.busy ? ' disabled' : ''}>${state.busy === 'conn' ? '<span class="spin"></span>Testing' : 'Test'}</button></div>
 ${conn}
-<div class="help">${server ? `<p>${SERVER_HELP[state.ai.mode] || SERVER_HELP.custom}</p><p>Server on this device: keep <code>localhost</code>. On another computer: use its Wi-Fi address, for example <code>http://192.168.1.20:${port}/v1</code>.</p>`
+<div class="help">${server ? `<p>${SERVER_HELP[state.ai.mode] || SERVER_HELP.custom}</p><p>Windows PC loopback: <code>http://127.0.0.1</code> works on the same computer. For Android phones or HTTPS browsers, expose your router over <code>https://</code> (cleartext HTTP LAN traffic is disabled in production builds).</p>`
     : '<p>Free key: from Google at aistudio.google.com/apikey (starts with AIza). Keys starting with gsk_ (free) or sk- (paid) from other supported providers also work.</p><p>Free tiers may use what you send to improve their models, so avoid confidential documents on a free key.</p>'}</div>
 ${fallbackHTML()}
 <p class="fine with-icon">${icon('lock', 15)}${state.remember ? 'Your key stays on this device and is sent only to the AI service you chose.' : 'Your key is forgotten when you close the app.'}</p></section>
@@ -2093,7 +2098,7 @@ const docsOnly = () => readJSON('prvlar-docs-only', false) === true;
 const docsOnlyToggle = () => `<label class="toggle-row compact"><span><b>Only use my documents</b><span>Off: answers from your documents first, then general knowledge (marked).</span></span><input type="checkbox" id="docsonly"${docsOnly() ? ' checked' : ''}><span class="switch${docsOnly() ? ' is-on' : ''}" aria-hidden="true"><span></span></span></label>`;
 function msgExtras(m, scope, i) {
   if (m.role === 'user') return '';
-  const imgs = m.images ? (m.images.length ? `<div class="cm-imgs">${m.images.slice(0, 3).map(x => `<figure class="cm-img"><button class="zoomable" data-zoom="${esc(x.thumb)}" aria-label="Zoom picture"><img src="${esc(x.thumb)}" alt="${esc(x.title)}" loading="lazy"></button><figcaption>${esc(x.title)} · ${esc(x.author)} · <a href="${esc(x.licenseUrl || x.page)}" target="_blank" rel="noopener">${esc(x.license)}</a> · <a href="${esc(x.page)}" target="_blank" rel="noopener">Wikimedia Commons</a></figcaption></figure>`).join('')}</div>` : '<p class="fine">No freely licensed picture found.</p>') : '';
+  const imgs = m.images ? (m.images.length ? `<div class="cm-imgs">${m.images.slice(0, 3).filter(x => safeExternalUrl(x.thumb, { allowMailto: false }) && safeExternalUrl(x.page, { allowMailto: false })).map(x => { const th = safeExternalUrl(x.thumb, { allowMailto: false }), pg = safeExternalUrl(x.page, { allowMailto: false }), lu = safeExternalUrl(x.licenseUrl || x.page, { allowMailto: false }) || pg; return `<figure class="cm-img"><button class="zoomable" data-zoom="${esc(th)}" aria-label="Zoom picture"><img src="${esc(th)}" alt="${esc(x.title)}" loading="lazy"></button><figcaption>${esc(x.title)} · ${esc(x.author)} · <a href="${esc(lu)}" target="_blank" rel="noopener">${esc(x.license)}</a> · <a href="${esc(pg)}" target="_blank" rel="noopener">Wikimedia Commons</a></figcaption></figure>`; }).join('')}</div>` : '<p class="fine">No freely licensed picture found.</p>') : '';
   return `${m.general ? `<span class="chip warn gen-badge">${icon('info', 13)} Not from your documents</span>` : ''}${figButtons(m)}${imgs}<div class="msg-tools"><button class="link-btn" data-findimg="${scope}:${i}"${state.busy ? ' disabled' : ''}>${icon('search', 14)}Find image</button></div>`;
 }
 async function findImage(scope, i) {
@@ -2329,7 +2334,7 @@ function viewSmarty() {
   let body;
   if (tab === 'chat') {
     const th = state.smartyChat || [];
-    body = `<section class="card chat-card">${th.length ? `<div class="thread">${th.map((m, i) => `<div class="msg ${m.role}">${m.role === 'user' ? esc(m.text) : fmtAnswer(m.text, null)}${m.webNote ? `<p class="fine web-note">${icon('info', 13)} ${esc(m.webNote)}</p>` : ''}${m.web?.length ? `<div class="sm-web"><span class="fine">${icon('search', 13)} From the web:</span> ${m.web.map((w, j) => `<a class="chip" href="${esc(w.url)}" target="_blank" rel="noopener">[${j + 1}] ${esc(w.title)}</a>`).join(' ')}</div>` : ''}${m.files?.length ? `<div class="fine">${icon('file', 13)} ${m.files.map(esc).join(', ')}</div>` : ''}${m.sources?.length ? `<div class="sm-src">${m.sources.map(x => `<span class="chip">[${x.n}] ${esc(x.cite)}</span>`).join('')}</div>` : ''}${msgExtras(m, 'smarty', i)}${m.role === 'ai' ? `<div class="msg-acts"><button class="icon-btn soft" data-smact="copy:${i}" aria-label="Copy" title="Copy">${icon('note', 17)}</button><button class="icon-btn soft${state.speaking === 'sm' + i ? ' is-on' : ''}" data-smact="speak:${i}" aria-label="${state.speaking === 'sm' + i ? 'Stop reading' : 'Read aloud'}" aria-pressed="${state.speaking === 'sm' + i}" title="${state.speaking === 'sm' + i ? 'Stop' : 'Read aloud'}">${icon(state.speaking === 'sm' + i ? 'stop' : 'listen', 17)}</button>${i === th.length - 1 ? `<button class="icon-btn soft" data-smact="regen:${i}" aria-label="Regenerate" title="Regenerate">${icon('refresh', 17)}</button><button class="icon-btn soft" data-airep="sm:${i}" aria-label="Report this answer" title="Report">${icon('flag', 17)}</button>` : ''}</div>` : ''}</div>`).join('')}${th.some(m => m.role !== 'user') ? AI_NOTE : ''}${state.busy === 'smarty' ? '<div class="msg ai typing"><span></span><span></span><span></span></div>' : ''}</div>`
+    body = `<section class="card chat-card">${th.length ? `<div class="thread">${th.map((m, i) => `<div class="msg ${m.role}">${m.role === 'user' ? esc(m.text) : fmtAnswer(m.text, null)}${m.webNote ? `<p class="fine web-note">${icon('info', 13)} ${esc(m.webNote)}</p>` : ''}${m.web?.length ? `<div class="sm-web"><span class="fine">${icon('search', 13)} From the web:</span> ${m.web.filter(w => safeExternalUrl(w?.url, { allowMailto: false })).map((w, j) => `<a class="chip" href="${esc(safeExternalUrl(w.url, { allowMailto: false }))}" target="_blank" rel="noopener">[${j + 1}] ${esc(w.title)}</a>`).join(' ')}</div>` : ''}${m.files?.length ? `<div class="fine">${icon('file', 13)} ${m.files.map(esc).join(', ')}</div>` : ''}${m.sources?.length ? `<div class="sm-src">${m.sources.map(x => `<span class="chip">[${x.n}] ${esc(x.cite)}</span>`).join('')}</div>` : ''}${msgExtras(m, 'smarty', i)}${m.role === 'ai' ? `<div class="msg-acts"><button class="icon-btn soft" data-smact="copy:${i}" aria-label="Copy" title="Copy">${icon('note', 17)}</button><button class="icon-btn soft${state.speaking === 'sm' + i ? ' is-on' : ''}" data-smact="speak:${i}" aria-label="${state.speaking === 'sm' + i ? 'Stop reading' : 'Read aloud'}" aria-pressed="${state.speaking === 'sm' + i}" title="${state.speaking === 'sm' + i ? 'Stop' : 'Read aloud'}">${icon(state.speaking === 'sm' + i ? 'stop' : 'listen', 17)}</button>${i === th.length - 1 ? `<button class="icon-btn soft" data-smact="regen:${i}" aria-label="Regenerate" title="Regenerate">${icon('refresh', 17)}</button><button class="icon-btn soft" data-airep="sm:${i}" aria-label="Report this answer" title="Report">${icon('flag', 17)}</button>` : ''}</div>` : ''}</div>`).join('')}${th.some(m => m.role !== 'user') ? AI_NOTE : ''}${state.busy === 'smarty' ? '<div class="msg ai typing"><span></span><span></span><span></span></div>' : ''}</div>`
       : `<div class="chat-empty"><span class="ask-icon big">${icon('brain', 30)}</span><h2>Hi, I’m Smarty</h2><p class="muted">Ask about anything. I answer from your own notes first, show where each point came from, draw diagrams and explain at your level.</p><div class="prompts">${['Explain my weakest topic simply', 'Make a 5-step revision plan', 'Draw a diagram of the main process', 'Quiz me on one key idea'].map(t => `<button class="prompt" data-smsuggest="${esc(t)}">${icon('sparkles', 16)}<span>${esc(t)}</span></button>`).join('')}</div></div>`}
 ${state.freeLimit && aiAvailable() ? keyHelpHTML() : ''}${!aiAvailable() ? keyHelpHTML() : `<div id="sm-extras-wrap">${smComposerExtras()}</div><div class="composer sm-composer"><button class="icon-btn soft" data-action="smPlus" aria-haspopup="menu" aria-expanded="${!!state.smPlus}" title="Add files, photos or skills" aria-label="Add files, photos or skills">${icon('plus', 20)}</button><textarea class="input" id="smartyq" rows="2" placeholder="${state.voice ? 'Listening…' : 'Ask Smarty…'}" aria-label="Ask Smarty">${esc(state.smartyDraft || '')}</textarea>${recognitionSupported() || recordingSupported() ? `<button class="icon-btn soft sm-mic${state.voice ? ' is-on' : ''}" data-action="smMic" aria-label="${state.voice ? 'Stop listening' : 'Speak your question'}" aria-pressed="${!!state.voice}" title="${state.voice ? 'Stop' : 'Speak'}">${icon(state.voice ? 'micOff' : 'mic', 19)}</button>` : ''}<button class="send" data-action="smartySend" aria-label="Send"${state.busy ? ' disabled' : ''}>${state.busy === 'smarty' ? '<span class="spin"></span>' : icon('send', 19)}</button></div>${docsOnlyToggle()}<p class="fine">Searches ${plural(state.docs.length, 'document')} on this device; sends only the matching excerpts to ${esc(aiName())}.</p>`}</section>`;
   } else if (tab === 'skills') {
@@ -2399,7 +2404,7 @@ function viewDev() {
   else if (tab === 'errors') { const e = state.devErr || {}; const c = crashes();
     body = `<div class="code-acts"><button class="btn outline sm" data-action="devErrLoad"${state.busy ? ' disabled' : ''}>${icon('refresh', 16)}Refresh</button></div>
 <h3 class="h3">Reports in your Sheet</h3>${REPORT_CSV ? (e.sheetErr ? `<p class="status warn">${esc(e.sheetErr)}</p>` : e.sheet ? (e.sheet.length ? `<ul class="dev-errs">${e.sheet.slice(-50).reverse().map(r => `<li><details><summary>${esc(r.at || r.Timestamp || '')} · <b>${esc(r.kind || '')}</b> ${esc((r.message || r.text || '').slice(0, 90))}</summary>${pre(JSON.stringify(r, null, 1))}</details></li>`).join('')}</ul>` : '<p class="muted">No reports yet.</p>') : '<p class="muted">Tap Refresh.</p>') : '<p class="fine">Add the Sheet’s published CSV link to the owner pack (reports.csv) to see automatic reports here. See docs/error-reports.md.</p>'}
-<h3 class="h3">GitHub issues (user-report)</h3>${!reportRepo() ? '<p class="fine">No repository configured.</p>' : e.ghErr ? `<p class="status warn">${esc(e.ghErr)}</p>` : e.gh ? (e.gh.length ? `<ul class="dev-errs">${e.gh.map(i => `<li><a href="${esc(i.html_url)}" target="_blank" rel="noopener">#${i.number} ${esc(i.title)}</a> <span class="fine">${esc(i.state)} · ${new Date(i.created_at).toLocaleDateString()}</span></li>`).join('')}</ul>` : '<p class="muted">No issues.</p>') : '<p class="muted">Tap Refresh.</p>'}
+<h3 class="h3">GitHub issues (user-report)</h3>${!reportRepo() ? '<p class="fine">No repository configured.</p>' : e.ghErr ? `<p class="status warn">${esc(e.ghErr)}</p>` : e.gh ? (e.gh.length ? `<ul class="dev-errs">${e.gh.map(i => { const iu = safeExternalUrl(i.html_url, { allowMailto: false }); return `<li>${iu ? `<a href="${esc(iu)}" target="_blank" rel="noopener">#${i.number} ${esc(i.title)}</a>` : `#${i.number} ${esc(i.title)}`} <span class="fine">${esc(i.state)} · ${new Date(i.created_at).toLocaleDateString()}</span></li>`; }).join('')}</ul>` : '<p class="muted">No issues.</p>') : '<p class="muted">Tap Refresh.</p>'}
 <h3 class="h3">This device</h3>${c.length ? c.slice().reverse().slice(0, 15).map(x => `<details><summary>${new Date(x.at).toLocaleString()} · ${esc(x.msg.slice(0, 80))}</summary>${pre(x.stack || x.msg)}</details>`).join('') : '<p class="muted">No errors on this device.</p>'}`; }
   else if (tab === 'release') { const a = state.relApproved; body = `<section class="card rel-approve"><h3 class="h3">${icon('checkCircle', 18)}Release approval</h3><p>Installed build: <b>Prvlar ${esc(VERSION)}</b> · build <code>${esc(BUILD_ID)}</code></p>
 <p class="fine">Test this build, then approve it. The release is published to everyone only after an owner approval exists for this exact version and build.</p>
@@ -3208,7 +3213,22 @@ app.addEventListener('input', e => {
     state.key = t.value; state.conn = null; saveKey();
     const det = document.getElementById('detected');
     if (det) { const k = t.value.trim(); det.hidden = !k; if (k) det.innerHTML = `${icon('checkCircle', 16)}Detected: ${esc(providerFor(k).name)}`; }
-  } else if (t.id === 'aiurl') { state.ai.url = t.value; state.conn = null; saveAi(); }
+  } else if (t.id === 'aiurl') {
+    state.ai.url = t.value; state.conn = null; saveAi();
+    const wEl = document.getElementById('ai-http-warn');
+    if (wEl) {
+      const msg = plainHttpWarning(t.value.trim() || preset().url, { isNativeApp: isNative(), isDesktopApp: isElectron(), isHttpsOrigin: location.protocol === 'https:' });
+      wEl.hidden = !msg;
+      const pEl = wEl.querySelector('p'); if (pEl) pEl.textContent = msg;
+    }
+  } else if (t.id === 'fb-url') {
+    const wEl = document.getElementById('fb-http-warn');
+    if (wEl) {
+      const msg = plainHttpWarning(t.value.trim(), { isNativeApp: isNative(), isDesktopApp: isElectron(), isHttpsOrigin: location.protocol === 'https:' });
+      wEl.hidden = !msg;
+      const pEl = wEl.querySelector('p'); if (pEl) pEl.textContent = msg;
+    }
+  }
   else if (t.id === 'focus-vol') { state.focusPrefs.volume = Number(t.value); setAmbientVolume(state.focusPrefs.volume); writeJSON('prvlar-focus', state.focusPrefs); }
   else if (t.id === 'font-size') { document.documentElement.style.setProperty('--fs', t.value); const v = document.querySelector('.size-val'); if (v) v.textContent = Math.round(t.value * 100) + '%'; }
   else if (t.id === 'aimodel') { state.ai.model = t.value; state.conn = null; saveAi(); }
@@ -3365,6 +3385,7 @@ refresh().then(async () => {
   // Startup work done behind the launch intro: data, settings/theme, Google session + owner pack (from cache), fonts.
   await Promise.race([Promise.all([ownerReady, document.fonts?.ready]), new Promise(r => setTimeout(r, 4000))]);
   appReady();
+  preloadSanitizer();
   // Warm the heavier tab bundles in idle time so the first open is instant.
   // Perf (0.9.10): only on capable devices; low-memory phones load these on first use instead.
   if (!LITE) (globalThis.requestIdleCallback || (f => setTimeout(f, 1500)))(() => { import('./editor.js').catch(() => {}); import('pdfjs-dist/legacy/build/pdf.mjs').catch(() => {}); }, { timeout: 8000 });

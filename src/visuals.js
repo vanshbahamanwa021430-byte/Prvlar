@@ -37,16 +37,25 @@ export function commonsResults(json) {
 }
 export const commonsUrl = q => 'https://commons.wikimedia.org/w/api.php?' + new URLSearchParams({ action: 'query', format: 'json', origin: '*', generator: 'search', gsrsearch: `filetype:bitmap ${q}`, gsrnamespace: '6', gsrlimit: '10', prop: 'imageinfo', iiprop: 'url|extmetadata', iiurlwidth: '640' });
 
+import { setDOMPurifyInstance, sanitizeSvgMarkup, sanitizeMermaidSvg, sanitizeMathHtml } from './sanitize.js';
+
 // ---------- browser-only ----------
 let purify = null, katex = null, mermaidP = null;
 const svgCache = new Map();
 async function libs() {
-  if (!purify) { const [d, k] = await Promise.all([import('dompurify'), import('katex'), import('katex/dist/katex.min.css')]); purify = d.default; katex = k.default; }
+  if (!purify) {
+    const [d, k] = await Promise.all([import('dompurify'), import('katex'), import('katex/dist/katex.min.css')]);
+    purify = setDOMPurifyInstance(d.default || d);
+    katex = k.default;
+  }
 }
 export const ready = () => !!purify;
 export const preload = () => libs();
-export function sanitizeSvg(svg) { return purify ? purify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true }, FORBID_TAGS: ['foreignObject', 'script', 'style'], FORBID_ATTR: ['href', 'xlink:href'] }) : ''; }
-export function mathHTML(tex, display) { try { return katex.renderToString(tex, { displayMode: display, throwOnError: false, strict: 'ignore', trust: false }); } catch { return ''; } }
+export function sanitizeSvg(svg) { return sanitizeSvgMarkup(svg); }
+export function mathHTML(tex, display) {
+  try { return sanitizeMathHtml(katex.renderToString(tex, { displayMode: display, throwOnError: false, strict: 'ignore', trust: false })); }
+  catch { return ''; }
+}
 export const cachedDiagram = code => svgCache.get(code);
 // Renders every pending [data-mmd] placeholder; results are cached so re-renders are instant.
 export async function hydrateDiagrams(root = document) {
@@ -57,7 +66,7 @@ export async function hydrateDiagrams(root = document) {
     el.dataset.done = '1'; const code = decodeURIComponent(el.dataset.mmd);
     try {
       let svg = svgCache.get(code);
-      if (!svg) { const r = await mermaid.render('mmd' + Math.random().toString(36).slice(2), code); svg = purify.sanitize(r.svg, { USE_PROFILES: { svg: true, svgFilters: true, html: true }, ADD_TAGS: ['foreignObject'] }); svgCache.set(code, svg); }
+      if (!svg) { const r = await mermaid.render('mmd' + Math.random().toString(36).slice(2), code); svg = sanitizeMermaidSvg(r.svg); svgCache.set(code, svg); }
       el.innerHTML = svg; el.classList.add('is-drawn');
     } catch { el.innerHTML = `<pre class="mmd-src">${code.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</pre>`; }
   }
