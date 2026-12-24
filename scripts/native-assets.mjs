@@ -122,8 +122,8 @@ if (platform === 'android') {
   const strings = R('android/app/src/main/res/values/strings.xml');
   if (existsSync(strings)) { const appName = JSON.parse(readFileSync(R('capacitor.config.json'), 'utf8')).appName;
     writeFileSync(strings, readFileSync(strings, 'utf8').replace(/(<string name="(?:app_name|title_activity_main)">)[^<]*(<\/string>)/g, `$1${appName}$2`)); }
-  // On-time reminders (0.9.4): exact alarms on Android 12/12L and 13+.
-  if (!readFileSync(manifest, 'utf8').includes('USE_EXACT_ALARM')) patch(manifest, s => s.replace('<uses-permission', '<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission'));
+  // Reminders (1.0 M0.4): keep SCHEDULE_EXACT_ALARM bounded to Android 12/12L (maxSdkVersion=32) and NEVER add Play-restricted USE_EXACT_ALARM.
+  if (!readFileSync(manifest, 'utf8').includes('SCHEDULE_EXACT_ALARM')) patch(manifest, s => s.replace('<uses-permission', '<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />\n    <uses-permission'));
   if (!readFileSync(manifest, 'utf8').includes('WAKE_LOCK')) patch(manifest, s => s.replace('<uses-permission', '<uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission'));
   const javaDir = R('android/app/src/main/java/com/knowledgeatlas/app');
   mkdirSync(javaDir, { recursive: true });
