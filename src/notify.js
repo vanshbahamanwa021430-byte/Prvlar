@@ -17,8 +17,11 @@ export function _resetPlugin() { plugin = null; }
 export const FOCUS_ID = 7001;
 export function notifId(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return 10000 + (Math.abs(h) % 2000000000); }
 
-export async function permission() {
-  const { n } = await loadPlugin();
+// Android Doze & Battery Optimization notice (Milestone 0.4): Prvlar intentionally avoids alarm-clock USE_EXACT_ALARM.
+export const DOZE_DELAY_NOTICE = 'Android Doze and battery saver may delay background reminders by a few minutes to save battery.';
+
+export async function permission(isNat = isNative, load) {
+  const { n } = await (load ? loadPlugin(isNat, load) : loadPlugin(isNat));
   if (n) { try { return (await n.checkPermissions()).display; } catch { return 'denied'; } }
   if (typeof Notification === 'undefined') return 'unsupported';
   return Notification.permission === 'default' ? 'prompt' : Notification.permission;
@@ -30,9 +33,8 @@ export async function askPermission() {
   try { return await Notification.requestPermission(); } catch { return 'denied'; }
 }
 
-// Exact alarms (Android 12+): without them Android may delay reminders by several minutes.
-// Android 13+ grants USE_EXACT_ALARM at install; on Android 12/12L SCHEDULE_EXACT_ALARM can be turned off in Settings.
-// Returns 'granted', 'denied' or 'unsupported' (browser, iOS, older plugin).
+// Legacy exact-alarm status helper (Android 12/12L maxSdkVersion=32 only; USE_EXACT_ALARM is NOT used on Android 13+).
+// Returns 'granted', 'denied' or 'unsupported' (browser, iOS, Android 13+ without USE_EXACT_ALARM).
 export function exactStatus(res) { const v = res && (res.exact_alarm || res.exactAlarm); return v === 'granted' ? 'granted' : v ? 'denied' : 'unsupported'; }
 export async function exactAlarm() {
   const { n } = await loadPlugin();

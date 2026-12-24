@@ -387,7 +387,7 @@ textarea.input { resize: vertical; }
   .doc-head-menu { display: block; }
   .chip.wide-only { display: inline-flex; }
 }
-.seg { display: flex; gap: 8px; }
+.seg { display: flex; gap: 8px; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .seg-btn { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink-2); font: 600 14.5px/1.1 var(--f); white-space: nowrap; transition: background-color .15s, color .15s, box-shadow .15s; }
 .seg-btn:hover { color: var(--ink); }
 .seg-btn.is-on { background: var(--blue); border-color: var(--blue); color: #fff; box-shadow: var(--blue-shadow); }

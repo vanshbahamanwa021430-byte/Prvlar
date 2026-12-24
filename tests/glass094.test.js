@@ -18,9 +18,9 @@ test('0.9.4 glass: photo keeps a dark tint layer and text tokens are bright', ()
   assert.ok(ratio('FFE8D6', '7C2D12') >= 4.5); assert.ok(ratio('D1FAE5', '064E3B') >= 4.5); assert.ok(ratio('0B1F17', 'E6F6EC') >= 4.5);
 });
 
-test('0.9.4 exact alarms: manifest permissions and status mapping', () => {
+test('0.9.4 / 1.0 M0.4 alarms: manifest keeps maxSdkVersion=32 SCHEDULE_EXACT_ALARM, excludes USE_EXACT_ALARM, and maps status', () => {
   assert.match(manifest, /SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/);
-  assert.match(manifest, /android\.permission\.USE_EXACT_ALARM"/);
+  assert.doesNotMatch(manifest, /android\.permission\.USE_EXACT_ALARM"/);
   assert.equal(exactStatus({ exact_alarm: 'granted' }), 'granted');
   assert.equal(exactStatus({ exact_alarm: 'denied' }), 'denied');
   assert.equal(exactStatus({ exact_alarm: 'prompt' }), 'denied');
