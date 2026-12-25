@@ -5,7 +5,7 @@ import { registerPlugin } from '@capacitor/core';
 import { platform } from '../core/platform.js';
 import { normalizePrefs } from '../core/migrate.js';
 import { drive, syncRound, diffForLocal, SYNC_FORMAT, SYNC_VERSION, DriveError, hasDriveScope } from './sync.js';
-import { syncLocalTables, applySyncDiff, syncFlags, BACKUP_PREFS, SECRET_PREFS, readPref, getBlob, saveBlob, listBlobIds } from '../core/storage.js';
+import { syncLocalTables, applySyncDiff, syncFlags, BACKUP_PREFS, SECRET_PREFS, readPref, getBlob, saveBlob, deleteBlob, listBlobIds } from '../core/storage.js';
 
 export const SCOPES = ['https://www.googleapis.com/auth/drive.appdata', 'openid', 'email', 'profile'];
 const env = import.meta.env || {};
@@ -119,7 +119,7 @@ async function doSync({ interactive = false } = {}) {
     merged.prefs = Object.fromEntries(Object.entries(normalizePrefs(Object.fromEntries(Object.entries(merged.prefs || {}).map(([k, x]) => [k, x])), known)));
     for (const [k, { v }] of Object.entries(merged.prefs || {})) if (!(p.keys && p.encrypt) && SECRET_PREFS.includes(k)) continue; else write(k, v);
     prefsSnapshot(p.keys && p.encrypt);
-    const blobBytes = await syncBlobs(d);
+    const blobBytes = await syncBlobs(d, merged.tables.documents?.tombs);
     return setStatus({ at: Date.now(), size: size + blobBytes, error: '', reason: '', conflicts: merged.conflicts.length, changed: Object.values(put).reduce((a, x) => a + (x?.length || 0), 0) + Object.values(del).reduce((a, x) => a + (x?.length || 0), 0) });
   } catch (e) {
     if (e instanceof DriveError && e.status === 401) { token = null; }
@@ -128,12 +128,20 @@ async function doSync({ interactive = false } = {}) {
     return setStatus({ error: e.message || 'Sync failed.', reason: e?.reason || '' });
   }
 }
-// Original PDFs (page pictures) are immutable: upload the ones the cloud lacks, download the ones this device lacks.
-async function syncBlobs(d) {
+// Original PDFs (page pictures) are immutable: upload the ones the cloud lacks, download the ones this device lacks,
+// and prune blobs whose document has been tombstoned.
+export async function syncBlobs(d, docTombs = {}) {
+  const isDead = id => id.startsWith('pdf:') && Boolean(docTombs?.[id.slice(4)]);
   const files = await d.listAll(), cloud = new Map(files.filter(f => f.name.startsWith('blob-')).map(f => [f.name.slice(5, -5), f])), mine = await listBlobIds();
   let bytes = files.reduce((a, f) => a + Number(f.size || 0), 0);
-  for (const id of mine) if (!cloud.has(id)) { const b = await getBlob(id); if (!b) continue; const u8 = b instanceof Uint8Array ? b : new Uint8Array(b); if (u8.length > 25e6) continue; let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); const r = await d.create(`blob-${id}.json`, { id, b64: btoa(s) }); bytes += Number(r?.size || s.length); }
-  for (const [id, f] of cloud) if (!mine.includes(id)) { const j = await d.read(f.id); if (j?.b64) await saveBlob(id, Uint8Array.from(atob(j.b64), c => c.charCodeAt(0))); }
+  for (const id of mine) {
+    if (isDead(id)) { await deleteBlob(id); continue; }
+    if (!cloud.has(id)) { const b = await getBlob(id); if (!b) continue; const u8 = b instanceof Uint8Array ? b : new Uint8Array(b); if (u8.length > 25e6) continue; let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); const r = await d.create(`blob-${id}.json`, { id, b64: btoa(s) }); bytes += Number(r?.size || s.length); }
+  }
+  for (const [id, f] of cloud) {
+    if (isDead(id)) { await d.remove(f.id); bytes = Math.max(0, bytes - Number(f.size || 0)); continue; }
+    if (!mine.includes(id)) { const j = await d.read(f.id); if (j?.b64) await saveBlob(id, Uint8Array.from(atob(j.b64), c => c.charCodeAt(0))); }
+  }
   return bytes;
 }
 function setStatus(s) { const v = { ...syncStatus(), ...s }; write('prvlar-sync-status', v); listeners.forEach(f => f(v)); return v; }

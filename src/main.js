@@ -18,7 +18,7 @@ onOcrProgress(p => {
 });
 import { EXTRA_KINDS, normalizeProfile, buildPlan, scoreQuestion, answerText, correctText, profileFromAnalysis, mostRepeated, estimateDifficulty, examDocWarning } from './exams/examprofile.js';
 import { getUrl } from './cloud/net.js';
-import { BACKUP_PREFS, db, wipeDevice, saveDocument, getDocuments, saveAttempt, getAttempts, getSetting, setSetting, requestPersistence, exportAll, importAll, getCards, saveCards, deleteCard, getSessions, saveSession, getPlans, savePlan, deletePlan, getDays, bumpDay, getProfiles, saveProfile, deleteProfile, getTraces, saveTrace, clearTraces, saveBlob, getBlob, deleteBlob } from './core/storage.js';
+import { BACKUP_PREFS, db, wipeDevice, saveDocument, getDocuments, deleteDocumentData, saveAttempt, getAttempts, getSetting, setSetting, requestPersistence, exportAll, importAll, getCards, saveCards, deleteCard, getSessions, saveSession, getPlans, savePlan, deletePlan, getDays, bumpDay, getProfiles, saveProfile, deleteProfile, getTraces, saveTrace, clearTraces, saveBlob, getBlob } from './core/storage.js';
 import { chunkDocs, buildIndex, retrieve, searchTraces, traceFromAttempt, traceFromPractice, makeTrace, updateProfile, emptyProfile, weakTopics as tutorWeak, strongTopics, levelFor as tutorLevel, profileHint, practiceTargets } from './ai/tutor.js';
 import { codePlan, codeTests, codeReview, codeExplain, codeLesson, codeSimulate, interviewProblem, generateExam, gradeWritten, explainSection, explainSelection, askSection, chatDocument, testConnection, describeAI, providerFor, isFreeLimit, setFreeProxy, organiseMap, organiseSize, makeFlashcards, SERVER_PRESETS, fetchModels, generatePlanExam, analysePapers, smartyAnswer, smartyPractice , setIdTokenSource , smartyJson , setEligibilitySource } from './ai/ai.js';
 import { matchSections, flatMap } from './ai/aimap.js';
@@ -1946,7 +1946,9 @@ function openSection(id, tab = 'content') { if (id !== state.selected) { state.a
 // Replaces a document's sections (AI-organised or original). Notes and study progress move to the section that
 // now holds their text (notes that can't be placed go to the whole-document notes); old explanations are cleared.
 async function setStructure(doc, sections, extra = {}) {
-  const id = doc.id, map = matchSections(doc.sections, sections), moved = {};
+  const id = doc.id;
+  if (!(await db.documents.get(id))) return false;
+  const map = matchSections(doc.sections, sections), moved = {};
   for (const k of Object.keys(state.notes)) {
     if (!k.startsWith(id + '::s')) continue;
     const j = map.get(Number(k.slice(id.length + 3))), note = state.notes[k], to = j === undefined ? 'root' : 's' + j;
@@ -1961,10 +1963,12 @@ async function setStructure(doc, sections, extra = {}) {
   await db.settings.where('key').startsWith('ask::' + id).delete();
   for (const k of Object.keys(state.explain)) if (k.startsWith('explain::' + id)) delete state.explain[k];
   for (const k of Object.keys(state.asks)) if (k.startsWith('ask::' + id)) delete state.asks[k];
+  if (!(await db.documents.get(doc.id))) return false;
   const updated = { ...doc, ...extra, sections };
   await saveDocument(updated);
   state.docs = state.docs.map(d => d.id === id ? updated : d);
   Object.assign(state, { selected: 'root', collapsedFor: null, animatedFor: null, studyTab: 'map', menu: false });
+  return true;
 }
 
 async function refresh() {
@@ -2715,7 +2719,7 @@ const actions = {
     state.busy = 'remap'; render();
     let sections;
     try { sections = await organiseMap(source, ai); } finally { state.busy = ''; }
-    await setStructure(doc, sections, { originalSections: source.sections, mapBy: 'ai' });
+    if (!(await setStructure(doc, sections, { originalSections: source.sections, mapBy: 'ai' }))) return render();
     const nodes = chartNodes(outline({ ...doc, sections })), chapters = nodes.filter(n => n.depth === 1).length, parts = nodes.filter(n => n.depth > 1).length;
     state.notice = `Map organised by AI: ${plural(chapters, 'chapter')}${parts ? ' and ' + plural(parts, 'section') : ''}. To undo, use ⋯ › Use the original headings.`;
     render(); window.scrollTo(0, 0);
@@ -2723,7 +2727,7 @@ const actions = {
   async restoreMap() {
     const doc = current(); if (!doc?.originalSections || state.busy) return;
     const { originalSections, mapBy, ...rest } = doc;
-    await setStructure(rest, originalSections);
+    if (!(await setStructure(rest, originalSections))) return render();
     state.notice = 'Back to the document’s original headings.';
     render(); window.scrollTo(0, 0);
   },
@@ -2975,12 +2979,11 @@ async function deleteDoc(id) {
   const d = state.docs.find(x => x.id === id);
   state.menu = false;
   if (!d || !confirm(`Delete “${docTitle(d)}” with its notes and flashcards? Your test results and study time are kept.`)) return render();
-  await db.documents.delete(id);
-  await db.cards.where('documentId').equals(id).delete();
+  await deleteDocumentData(id);
   state.cards = state.cards.filter(c => c.documentId !== id);
-  await db.settings.where('key').startsWith('explain::' + id).delete();
-  await db.settings.where('key').startsWith('ask::' + id).delete();
-  await db.settings.delete('chat::' + id);
+  for (const k of Object.keys(state.explain)) if (k.startsWith('explain::' + id)) delete state.explain[k];
+  for (const k of Object.keys(state.asks)) if (k.startsWith('ask::' + id)) delete state.asks[k];
+  delete state.chats[id];
   for (const k of Object.keys(state.notes)) if (k.startsWith(id + '::')) delete state.notes[k];
   delete state.visited[id]; writeJSON('prvlar-visited', state.visited);
   delete state.lastStudied[id]; writeJSON('prvlar-last', state.lastStudied);

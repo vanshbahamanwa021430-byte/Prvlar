@@ -40,7 +40,15 @@ for (const t of SYNCED) {
   const tb = db.table(t);
   tb.hook('creating', function (pk, obj) { if (!syncFlags.applying) { obj._u = Date.now(); this.onsuccess = () => syncFlags.onChange?.(t); } });
   tb.hook('updating', function (mods) { if (!syncFlags.applying) { this.onsuccess = () => syncFlags.onChange?.(t); return { _u: Date.now() }; } });
-  tb.hook('deleting', function (pk) { if (!syncFlags.applying) { const at = Date.now(); this.onsuccess = () => { db.tombs.put({ id: `${t}:${pk}`, t, k: String(pk), at }).catch(() => {}); syncFlags.onChange?.(t); }; } });
+  tb.hook('deleting', function (pk, _obj, tx) {
+    if (!syncFlags.applying && !tx?._manualTombs) {
+      const at = Date.now();
+      this.onsuccess = () => {
+        Dexie.ignoreTransaction(() => db.tombs.put({ id: `${t}:${pk}`, t, k: String(pk), at }))
+          .then(() => syncFlags.onChange?.(t), () => syncFlags.onChange?.(t));
+      };
+    }
+  });
 }
 export async function syncLocalTables() {
   const tables = {}, tombs = await db.tombs.toArray();
@@ -113,6 +121,30 @@ export async function requestPersistence() { try { return await navigator.storag
 
 export async function saveDocument(doc) { await db.documents.put(doc); }
 export async function getDocuments() { return db.documents.orderBy('created').reverse().toArray(); }
+export async function deleteDocumentData(id) {
+  if (!id) return;
+  const docId = String(id);
+  await db.transaction('rw', [db.documents, db.cards, db.settings, db.blobs, db.tombs], async tx => {
+    if (tx) tx._manualTombs = true;
+    const cardIds = (await db.cards.where('documentId').equals(docId).primaryKeys()).map(String);
+    const explainKeys = await db.settings.where('key').startsWith('explain::' + docId).primaryKeys();
+    const askKeys = await db.settings.where('key').startsWith('ask::' + docId).primaryKeys();
+    const chatKey = 'chat::' + docId;
+    const hasChat = (await db.settings.get(chatKey)) !== undefined;
+    const settingKeys = [...new Set([...explainKeys, ...askKeys, ...(hasChat ? [chatKey] : [])].map(String))];
+    await db.documents.delete(docId);
+    if (cardIds.length) await db.cards.bulkDelete(cardIds);
+    if (settingKeys.length) await db.settings.bulkDelete(settingKeys);
+    await db.blobs.delete('pdf:' + docId);
+    const at = Date.now();
+    await db.tombs.bulkPut([
+      { id: `documents:${docId}`, t: 'documents', k: docId, at },
+      ...cardIds.map(k => ({ id: `cards:${k}`, t: 'cards', k, at })),
+      ...settingKeys.map(k => ({ id: `settings:${k}`, t: 'settings', k, at }))
+    ]);
+  });
+  syncFlags.onChange?.('documents');
+}
 export async function saveAttempt(attempt) { await db.attempts.put(attempt); }
 // All attempts (newest first), or only those of one document.
 export async function getAttempts(documentId) {
