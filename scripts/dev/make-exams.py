@@ -1,6 +1,6 @@
 # Generates src/exams/*.json pattern configs (run once; the JSON files are the source of truth afterwards).
 import json, copy, os
-D = '/workspace/ka/src/exams'
+D = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'exams'))
 VER = '2026.10'
 NOTE = 'Pattern from the latest public official notice we know of (checked Oct 2026). Patterns change: confirm with the official notice before your exam.'
 def S(name, type, count, marks, neg=0, style='', **kw):

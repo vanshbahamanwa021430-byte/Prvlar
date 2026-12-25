@@ -3,7 +3,7 @@
 // Google button, /privacy and /terms pages, and offline reload through the service worker.
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
-const URL = process.argv[2] || 'http://localhost:4173/', OUT = '/workspace/out/web-0.9.5';
+const URL = process.argv[2] || 'http://localhost:4173/', OUT = process.env.PRVLAR_OUT || 'out/web-0.9.5';
 fs.mkdirSync(OUT, { recursive: true });
 const THEMES = ['light', 'dark', 'aesthetic', 'anime', 'glass', 'oldmoney', 'vintage'];
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };

@@ -1,7 +1,10 @@
-// Screenshots + UI checks for Smarty in every theme (mock AI). Usage: node scripts/smartyshots.mjs [baseURL]
+// Screenshots + UI checks for Smarty in every theme (mock AI). Usage: node scripts/dev/smartyshots.mjs [baseURL]
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
-const URL = process.argv[2] || 'http://127.0.0.1:4211/', OUT = '/workspace/out/tutor-0.9.5', FX = '/workspace/ka/tests/fixtures/';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const ROOT = fileURLToPath(new globalThis.URL('../..', import.meta.url));
+const URL = process.argv[2] || 'http://127.0.0.1:4211/', OUT = process.env.PRVLAR_OUT || 'out/tutor-0.9.5', FX = join(ROOT, 'tests/fixtures') + '/';
 fs.mkdirSync(OUT, { recursive: true }); for (const d of ['figures', 'visuals', 'ocr']) fs.mkdirSync(OUT + '/' + d, { recursive: true });
 const THEMES = ['light', 'dark', 'aesthetic', 'anime', 'glass', 'oldmoney', 'vintage', 'royal'];
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
@@ -40,12 +43,12 @@ p.on('pageerror', e => errors.push(e.message)); p.on('dialog', d => d.accept());
 const hash = h => p.evaluate(x => { location.hash = x; }, h).then(() => p.waitForTimeout(250));
 const step = async (name, fn) => { const e0 = errors.length; try { await fn(); if (errors.length > e0) throw Error(errors.slice(e0).join(' | ')); results.push({ name, ok: true }); console.log('PASS', name); } catch (e) { await p.screenshot({ path: '/tmp/fail-' + results.length + '.png' }).catch(() => {}); results.push({ name, ok: false, msg: e.message.split('\n')[0] }); console.log('FAIL', name, e.message.split('\n')[0]); } };
 await p.goto(URL); await p.waitForTimeout(800);
-await step('import a document', async () => { await hash('library'); await p.setInputFiles('input[data-import] >> nth=0', '/workspace/smoke/doc.md'); await p.waitForSelector('.v-study'); });
-const SC = '/workspace/out/tutor-0.9.5/ocr/scanned-paper.pdf';
+await step('import a document', async () => { await hash('library'); await p.setInputFiles('input[data-import] >> nth=0', process.env.PRVLAR_SMOKE_DOC || 'out/smoke/doc.md'); await p.waitForSelector('.v-study'); });
+const SC = `${OUT}/ocr/scanned-paper.pdf`;
 await step('OCR: scanned PDF imports with progress bar', async () => { await hash('library'); await p.setInputFiles('input[data-import] >> nth=0', SC); await p.waitForSelector('#ocr-bar', { timeout: 30000 }); await p.screenshot({ path: OUT + '/ocr/progress.png' }); await p.waitForSelector('.v-study', { timeout: 120000 }); await hash('notes'); });
 await step('OCR: recognised text is searchable', async () => { const t = await p.evaluate(() => new Promise(r => { const q = indexedDB.open('prvlar-personal-v2'); q.onsuccess = () => { const g = q.result.transaction('documents').objectStore('documents').getAll(); g.onsuccess = () => r(JSON.stringify(g.result.filter(d => /scanned/.test(d.name)).map(d => d.sections))); }; })); fs.writeFileSync(OUT + '/ocr/ocr-text.json', t); if (!/kinetic energy/i.test(t) || !/Newton/i.test(t)) throw Error('OCR text missing: ' + t.slice(0, 200)); });
 await step('OCR: custom paper analysis reads the scan', async () => { await hash('examlab'); await p.waitForTimeout(300); const tabs = await p.$$('[data-lab]'); for (const t of tabs) if (/custom/i.test(await t.textContent())) { await t.click(); break; } await p.setInputFiles('input[data-paperpdf] >> nth=0', SC); await p.waitForSelector('.paper-ic.ok', { timeout: 120000 }); await p.screenshot({ path: OUT + '/ocr/paper-analysis.png' }); });
-const FIG = '/workspace/out/tutor-0.9.5/figures/paper-with-figures.pdf';
+const FIG = `${OUT}/figures/paper-with-figures.pdf`;
 await step('Figures: paper figures are cropped and attached to the generated question', async () => {
   await hash('examlab'); await p.waitForTimeout(300); await p.click('[data-lab="custom"]').catch(() => {});
   await p.fill('#cx-name', 'Physics ESE'); await p.setInputFiles('input[data-paperpdf] >> nth=0', FIG); await p.waitForSelector('.paper-ic.ok', { timeout: 60000 });

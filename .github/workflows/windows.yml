@@ -11,27 +11,40 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'   # unsigned personal build
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout repository
+        uses: actions/checkout@v5
+      - name: Set up Node 22
+        uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: '22'
           cache: npm
-      - run: npm ci
-      - run: npm test
+      - name: Install JavaScript dependencies
+        run: npm ci
+      - name: Check source and run tests
         shell: bash
-      - run: npm run package:win
+        run: |
+          npm run check
+          npm test
+      - name: Build web assets and NSIS installer
         shell: bash
-      - uses: actions/upload-artifact@v4
+        run: npm run package:win
+      - name: Upload installer
+        uses: actions/upload-artifact@v5
         with:
           name: Prvlar-windows
           path: |
             release-public/*.exe
             release-public/*.zip
+          if-no-files-found: error
+          retention-days: 14
       - name: Attach installer and portable zip to the release
-        if: startsWith(github.ref, 'refs/tags/') || github.event.inputs.tag != ''
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: gh release upload "$TAG" release-public/*.exe release-public/*-windows-x64.zip --clobber -R "$GITHUB_REPOSITORY"
