@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 const MIN = Number(process.env.MINUTES || 10.5), OUT = process.env.PRVLAR_OUT || 'out/focus-music-0.9.5';
 fs.mkdirSync(OUT, { recursive: true });
-const src = fs.readFileSync(new URL('../../src/sound.js', import.meta.url), 'utf8');
+const src = fs.readFileSync(new URL('../../src/study/sound.js', import.meta.url), 'utf8');
 const url = 'data:text/javascript;base64,' + Buffer.from(src).toString('base64');
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
 async function live(kind, useWorklet) {

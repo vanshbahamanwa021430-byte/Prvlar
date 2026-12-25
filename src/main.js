@@ -1,12 +1,12 @@
-import './migrate.js';   // must run first: moves old Knowledge Atlas settings to Prvlar keys
+import './core/migrate.js';   // must run first: moves old Knowledge Atlas settings to Prvlar keys
 import NOTICES from '../THIRD_PARTY_NOTICES.md?raw';
-import { GROUPS, TAB_OF as NAV_TAB, ALL_VIEWS } from './nav.js';
+import { GROUPS, TAB_OF as NAV_TAB, ALL_VIEWS } from './core/nav.js';
 import './fonts.css';
 import './style.css';
-import { parseFile, outline, contextInfo, pdfText, renderPdfPage } from './documents.js';
-import { matchFigure } from './figures.js';
-import { splitBlocks, extractMath, sanitizeSvg, mathHTML, cachedDiagram, hydrateDiagrams, ready as visualsReady, preload as preloadVisuals, findCommonsImages } from './visuals.js';
-import { onOcrProgress, cancelOcr, ocrImage } from './ocr.js';
+import { parseFile, outline, contextInfo, pdfText, renderPdfPage } from './study/documents.js';
+import { matchFigure } from './study/figures.js';
+import { splitBlocks, extractMath, sanitizeSvg, mathHTML, cachedDiagram, hydrateDiagrams, ready as visualsReady, preload as preloadVisuals, findCommonsImages } from './study/visuals.js';
+import { onOcrProgress, cancelOcr, ocrImage } from './study/ocr.js';
 // Scanning (OCR) progress: a small fixed bar outside the app's re-rendered markup, with Stop.
 onOcrProgress(p => {
   let el = document.getElementById('ocr-bar');
@@ -16,68 +16,68 @@ onOcrProgress(p => {
   el.querySelector('.ocr-txt').textContent = p.page ? `Reading scanned pages (OCR) · page ${p.page} of ${p.pages}${p.capped ? ' (first ' + p.pages + ' only)' : ''} · ${String(p.name).slice(0, 40)}` : 'Preparing the text scanner (works offline)…';
   el.querySelector('i').style.width = pct + '%';
 });
-import { EXTRA_KINDS, normalizeProfile, buildPlan, scoreQuestion, answerText, correctText, profileFromAnalysis, mostRepeated, estimateDifficulty, examDocWarning } from './examprofile.js';
-import { getUrl } from './net.js';
-import { BACKUP_PREFS, db, wipeDevice, saveDocument, getDocuments, saveAttempt, getAttempts, getSetting, setSetting, requestPersistence, exportAll, importAll, getCards, saveCards, deleteCard, getSessions, saveSession, getPlans, savePlan, deletePlan, getDays, bumpDay, getProfiles, saveProfile, deleteProfile, getTraces, saveTrace, clearTraces, saveBlob, getBlob, deleteBlob } from './storage.js';
-import { chunkDocs, buildIndex, retrieve, searchTraces, traceFromAttempt, traceFromPractice, makeTrace, updateProfile, emptyProfile, weakTopics as tutorWeak, strongTopics, levelFor as tutorLevel, profileHint, practiceTargets } from './tutor.js';
-import { codePlan, codeTests, codeReview, codeExplain, codeLesson, codeSimulate, interviewProblem, generateExam, gradeWritten, explainSection, explainSelection, askSection, chatDocument, testConnection, describeAI, providerFor, isFreeLimit, setFreeProxy, organiseMap, organiseSize, makeFlashcards, SERVER_PRESETS, fetchModels, generatePlanExam, analysePapers, smartyAnswer, smartyPractice , setIdTokenSource , smartyJson , setEligibilitySource } from './ai.js';
-import { matchSections, flatMap } from './aimap.js';
-import { flowchartSVG, defaultCollapsed, childrenMap, chartNodes, levelNames } from './flowchart.js';
-import { gradeMCQ, makeAttempt, isDue, EXAM_MINUTES, QUESTION_COUNT } from './engine.js';
-import { topicPerformance, resultSummary } from './insights.js';
-import { heroArt } from './brand.js';
-import { icon } from './icons.js';
-import { isNative, isElectron, platform, saveTextFile, shareText, storageEstimate, setStatusBar, uuid, openExternal, downloadAndInstallApk } from './platform.js';
-import { STEPS, MODES, LANGS, HINT_LADDER, HINT_LABEL, nextHint, CONCEPTS, PROBLEMS, TOPICS, problemsBy, starter, snake, parseTests, formatTests, problemTests, grade, normalizeReview, codeTrace, suggestProblem } from './code.js';
-import { runJS, runPy, runRemote } from './coderun.js';
-import { mountEditor } from './editor.js';
-import { privacyHTML, termsHTML } from './legal.js';
-import { blankPattern, BLANK_SECTION, patternTotals, patternErrors, profileFromPattern } from './patternbuilder.js';
-import { PRESETS, normalizeTiming, resolveMinutes, autoMinutes, canPause, describeTiming, dueWarning, activeMs, leftMs, tickQuestion, questionExpired, fmtDuration } from './timing.js';
-import { ROLES, roleList, migrateRoles099, addRole, removeRole, roleOf, can, CODEV_TABS, BETA_FLAGS } from './devlog.js';
-import { OWNER_HASHES, isOwnerEmail, addedOwners, addOwner, removeOwner, maskSecrets, logs, requests, perf, recordRender, crashes, clearCrashes, FLAGS, flags, setFlag, installLogCapture } from './devlog.js';
+import { EXTRA_KINDS, normalizeProfile, buildPlan, scoreQuestion, answerText, correctText, profileFromAnalysis, mostRepeated, estimateDifficulty, examDocWarning } from './exams/examprofile.js';
+import { getUrl } from './cloud/net.js';
+import { BACKUP_PREFS, db, wipeDevice, saveDocument, getDocuments, saveAttempt, getAttempts, getSetting, setSetting, requestPersistence, exportAll, importAll, getCards, saveCards, deleteCard, getSessions, saveSession, getPlans, savePlan, deletePlan, getDays, bumpDay, getProfiles, saveProfile, deleteProfile, getTraces, saveTrace, clearTraces, saveBlob, getBlob, deleteBlob } from './core/storage.js';
+import { chunkDocs, buildIndex, retrieve, searchTraces, traceFromAttempt, traceFromPractice, makeTrace, updateProfile, emptyProfile, weakTopics as tutorWeak, strongTopics, levelFor as tutorLevel, profileHint, practiceTargets } from './ai/tutor.js';
+import { codePlan, codeTests, codeReview, codeExplain, codeLesson, codeSimulate, interviewProblem, generateExam, gradeWritten, explainSection, explainSelection, askSection, chatDocument, testConnection, describeAI, providerFor, isFreeLimit, setFreeProxy, organiseMap, organiseSize, makeFlashcards, SERVER_PRESETS, fetchModels, generatePlanExam, analysePapers, smartyAnswer, smartyPractice , setIdTokenSource , smartyJson , setEligibilitySource } from './ai/ai.js';
+import { matchSections, flatMap } from './ai/aimap.js';
+import { flowchartSVG, defaultCollapsed, childrenMap, chartNodes, levelNames } from './study/flowchart.js';
+import { gradeMCQ, makeAttempt, isDue, EXAM_MINUTES, QUESTION_COUNT } from './exams/engine.js';
+import { topicPerformance, resultSummary } from './study/insights.js';
+import { heroArt } from './core/brand.js';
+import { icon } from './core/icons.js';
+import { isNative, isElectron, platform, saveTextFile, shareText, storageEstimate, setStatusBar, uuid, openExternal, downloadAndInstallApk } from './core/platform.js';
+import { STEPS, MODES, LANGS, HINT_LADDER, HINT_LABEL, nextHint, CONCEPTS, PROBLEMS, TOPICS, problemsBy, starter, snake, parseTests, formatTests, problemTests, grade, normalizeReview, codeTrace, suggestProblem } from './code/code.js';
+import { runJS, runPy, runRemote } from './code/coderun.js';
+import { mountEditor } from './code/editor.js';
+import { privacyHTML, termsHTML } from './core/legal.js';
+import { blankPattern, BLANK_SECTION, patternTotals, patternErrors, profileFromPattern } from './exams/patternbuilder.js';
+import { PRESETS, normalizeTiming, resolveMinutes, autoMinutes, canPause, describeTiming, dueWarning, activeMs, leftMs, tickQuestion, questionExpired, fmtDuration } from './exams/timing.js';
+import { ROLES, roleList, migrateRoles099, addRole, removeRole, roleOf, can, CODEV_TABS, BETA_FLAGS } from './cloud/devlog.js';
+import { OWNER_HASHES, isOwnerEmail, addedOwners, addOwner, removeOwner, maskSecrets, logs, requests, perf, recordRender, crashes, clearCrashes, FLAGS, flags, setFlag, installLogCapture } from './cloud/devlog.js';
 try { migrateRoles099(); } catch { /* storage unavailable */ }
 installLogCapture();
-import { platform as gatePlatform } from './platform.js';
-import { needsWelcome, afterSignIn, afterGuest, afterSignOut } from './gate.js';
-import { getIdToken, cloudAvailable, account, syncStatus, syncPrefs, setSyncPrefs, setPassphrase, hasPassphrase, signIn, signOut, grantDrive, syncNow, deleteCloudData, startAutoSync, onSyncStatus, driveClient } from './cloud.js';
+import { platform as gatePlatform } from './core/platform.js';
+import { needsWelcome, afterSignIn, afterGuest, afterSignOut } from './cloud/gate.js';
+import { getIdToken, cloudAvailable, account, syncStatus, syncPrefs, setSyncPrefs, setPassphrase, hasPassphrase, signIn, signOut, grantDrive, syncNow, deleteCloudData, startAutoSync, onSyncStatus, driveClient } from './cloud/cloud.js';
 import { registerPlugin } from '@capacitor/core';
-import { checkForUpdate, AUTO_INTERVAL, RELEASES_PAGE, UPDATE_REPO, setUpdateRepo } from './update.js';
-import { androidInstallListHTML } from './install-android.js';
-import { ownerPackController, webSecureStore, nativeSecureStore, memoryStore, isPackEnvelope, OWNER_PACK_NAME, LEGACY_OWNER_PACK_NAME } from './ownerpack.js';
-import { newCard, review, preview, whenLabel, isNew, dueQueue, deckStats, cardFromQuestion } from './srs.js';
-import { pctOf, dayKey, dayStart, addDays, lastDays, streaks, xpTotal, levelFor, BADGES, earnedBadges, errorEntries, weakTopics, daysUntil, recommend, nextPhase } from './progress.js';
-import { permission, askPermission, exactAlarm, askExactAlarm, scheduleReminders, scheduleFocusEnd, cancelFocusEnd, notifyNow } from './notify.js';
-import { SOUNDS, soundSupported, playAmbient, setAmbientVolume, stopAmbient, chime } from './sound.js';
-import { music, CURATED, parseSpotify, spotifyUri, loadSpotify, addLocalFiles, playLocal, removeLocal, musicPlay, musicPause, musicTimer, placeMusic, onMusicChange, nextIndex, prevIndex, spotifyLogin, openSpotifyApp } from './music.js';
+import { checkForUpdate, AUTO_INTERVAL, RELEASES_PAGE, UPDATE_REPO, setUpdateRepo } from './cloud/update.js';
+import { androidInstallListHTML } from './core/install-android.js';
+import { ownerPackController, webSecureStore, nativeSecureStore, memoryStore, isPackEnvelope, OWNER_PACK_NAME, LEGACY_OWNER_PACK_NAME } from './cloud/ownerpack.js';
+import { newCard, review, preview, whenLabel, isNew, dueQueue, deckStats, cardFromQuestion } from './study/srs.js';
+import { pctOf, dayKey, dayStart, addDays, lastDays, streaks, xpTotal, levelFor, BADGES, earnedBadges, errorEntries, weakTopics, daysUntil, recommend, nextPhase } from './study/progress.js';
+import { permission, askPermission, exactAlarm, askExactAlarm, scheduleReminders, scheduleFocusEnd, cancelFocusEnd, notifyNow } from './study/notify.js';
+import { SOUNDS, soundSupported, playAmbient, setAmbientVolume, stopAmbient, chime } from './study/sound.js';
+import { music, CURATED, parseSpotify, spotifyUri, loadSpotify, addLocalFiles, playLocal, removeLocal, musicPlay, musicPause, musicTimer, placeMusic, onMusicChange, nextIndex, prevIndex, spotifyLogin, openSpotifyApp } from './study/music.js';
 Object.defineProperty(music, 'follow', { get: () => state.focusPrefs?.musicFollow !== false, set() {} });
 music.keepPlaying = () => state.focusRun.running && state.focusRun.phase === 'focus';
 onMusicChange(() => { if (state.view === 'focus') render(); });
-import { speak, stopSpeaking, speechSupported } from './speech.js';
-import { drawerHTML, edgeSwipe } from './drawer.js';
-import { enqueue as repEnqueue, startRetry as repStartRetry, fetchOwnerReports, wasSent as repWasSent } from './reportsync.js';
-import { confirmAdult, clearAdult, ageStatus, isAdult, confirmedOn } from './age.js';
-import { aiDecision } from './aigate.js';
-import { CATEGORIES as REP_CATS, STATUSES as REP_STATUS, makeReport, addReport, listReports, setStatus as setRepStatus, exportReports, deleteAllReports } from './aireport.js';
-import { safeBgUrl } from './safeurl.js';
-import { conceptNodes, graphEdges, acceptPrereqs, conceptResults, PREREQ_PROMPT } from './livemap.js';
-import { conceptMastery, recommendNext, missionControl } from './mastery.js';
-import { findGaps, gapSentence } from './gaps.js';
-import { validateGraph } from './graphcheck.js';
-import { record as crashRecord, crashEnabled, setCrashEnabled, reports as crashReports, reportText as crashText } from './crashlog.js';
-import { encryptJSON, decryptJSON } from './sync.js';
-import { ACTIONS as SM_EV_ACTIONS, screenContext, actionPrompt, parseCards, parseTasks, parseNotes } from './everywhere.js';
-import { buildStudyPlan, adjustPlan, toggleTask, planProgress, addDay as planAddDay } from './countdown.js';
-import { weeklyReport, nextWeeklyAt } from './weekly.js';
-import { recognitionSupported, recordingSupported, listen as voiceListen, record as voiceRecord } from './voice.js';
-import { readAttachment, attachmentBlock, MAX_FILES } from './attach.js';
-import { SKILLS_KEY, normalizeSkill, upsertSkill, removeSkill, parseSlash, suggestSkill, skillPrompt } from './skills.js';
-import { draftSkill, webSearchAnswer, proxyAction, reportsConfigured } from './ai.js';
-import { buildReport, allowReport, issueUrl, mailtoUrl, postReport, reportText, parseCsv } from './report.js';
+import { speak, stopSpeaking, speechSupported } from './study/speech.js';
+import { drawerHTML, edgeSwipe } from './core/drawer.js';
+import { enqueue as repEnqueue, startRetry as repStartRetry, fetchOwnerReports, wasSent as repWasSent } from './cloud/reportsync.js';
+import { confirmAdult, clearAdult, ageStatus, isAdult, confirmedOn } from './cloud/age.js';
+import { aiDecision } from './ai/aigate.js';
+import { CATEGORIES as REP_CATS, STATUSES as REP_STATUS, makeReport, addReport, listReports, setStatus as setRepStatus, exportReports, deleteAllReports } from './ai/aireport.js';
+import { safeBgUrl } from './core/safeurl.js';
+import { conceptNodes, graphEdges, acceptPrereqs, conceptResults, PREREQ_PROMPT } from './study/livemap.js';
+import { conceptMastery, recommendNext, missionControl } from './study/mastery.js';
+import { findGaps, gapSentence } from './study/gaps.js';
+import { validateGraph } from './study/graphcheck.js';
+import { record as crashRecord, crashEnabled, setCrashEnabled, reports as crashReports, reportText as crashText } from './cloud/crashlog.js';
+import { encryptJSON, decryptJSON } from './cloud/sync.js';
+import { ACTIONS as SM_EV_ACTIONS, screenContext, actionPrompt, parseCards, parseTasks, parseNotes } from './ai/everywhere.js';
+import { buildStudyPlan, adjustPlan, toggleTask, planProgress, addDay as planAddDay } from './study/countdown.js';
+import { weeklyReport, nextWeeklyAt } from './study/weekly.js';
+import { recognitionSupported, recordingSupported, listen as voiceListen, record as voiceRecord } from './ai/voice.js';
+import { readAttachment, attachmentBlock, MAX_FILES } from './ai/attach.js';
+import { SKILLS_KEY, normalizeSkill, upsertSkill, removeSkill, parseSlash, suggestSkill, skillPrompt } from './ai/skills.js';
+import { draftSkill, webSearchAnswer, proxyAction, reportsConfigured } from './ai/ai.js';
+import { buildReport, allowReport, issueUrl, mailtoUrl, postReport, reportText, parseCsv } from './cloud/report.js';
 
 // Reaching this line means the device's browser engine could run the app (see public/compat.js).
 window.__atlasBooted = true;
-import('./keyboard.js').then(async ({ setupKeyboard }) => { let native = null; if (isNative()) { try { const { Keyboard } = await import('@capacitor/keyboard'); native = { addListener: (ev, f) => Keyboard.addListener(ev, f) }; } catch { /* plugin missing */ } } setupKeyboard({ native }); }).catch(() => {});
+import('./core/keyboard.js').then(async ({ setupKeyboard }) => { let native = null; if (isNative()) { try { const { Keyboard } = await import('@capacitor/keyboard'); native = { addListener: (ev, f) => Keyboard.addListener(ev, f) }; } catch { /* plugin missing */ } } setupKeyboard({ native }); }).catch(() => {});
 // Perf (0.9.10): "lite" rendering on low-memory devices and Android WebViews with <=4 GB (no live blur, lighter shadows).
 // Same features and layout; 'prvlar-lite' = '1' / '0' in storage forces it on or off.
 const LITE = (() => { try { const o = localStorage.getItem('prvlar-lite'); if (o === '1' || o === '0') return o === '1'; } catch { /* storage blocked */ }
@@ -3354,7 +3354,7 @@ refresh().then(async () => {
   appReady();
   // Warm the heavier tab bundles in idle time so the first open is instant.
   // Perf (0.9.10): only on capable devices; low-memory phones load these on first use instead.
-  if (!LITE) (globalThis.requestIdleCallback || (f => setTimeout(f, 1500)))(() => { import('./editor.js').catch(() => {}); import('pdfjs-dist/legacy/build/pdf.mjs').catch(() => {}); }, { timeout: 8000 });
+  if (!LITE) (globalThis.requestIdleCallback || (f => setTimeout(f, 1500)))(() => { import('./code/editor.js').catch(() => {}); import('pdfjs-dist/legacy/build/pdf.mjs').catch(() => {}); }, { timeout: 8000 });
 }).catch(e => { appReady(); fail(e); });
 function appReady() { try { performance.mark('prvlar-ready'); } catch { /* old browsers */ } globalThis.__prvlarReady?.(); }
 
