@@ -15,7 +15,9 @@ export const WEB_CLIENT_ID = String(env.VITE_GOOGLE_WEB_CLIENT_ID || '').trim();
 const DESKTOP_CLIENT = { clientId: String(env.VITE_GOOGLE_DESKTOP_CLIENT_ID || '').trim(), secret: String(env.VITE_GOOGLE_DESKTOP_CLIENT_SECRET || '').trim() };
 const ANDROID_ON = String(env.VITE_GOOGLE_ANDROID || '') === '1';
 const desktop = () => !!globalThis.window?.atlasNative?.googleToken;
-export const cloudAvailable = () => platform() === 'android' ? ANDROID_ON : platform() === 'ios' ? false /* needs a native iOS sign-in plugin: see docs/ios.md */ : platform() === 'web' ? !!WEB_CLIENT_ID && (location.protocol === 'https:' || location.hostname === 'localhost' || desktop()) : false;
+export const isAllowedWebHost = (protocol, hostname, isDesktop = false) =>
+  Boolean(isDesktop) || protocol === 'https:' || hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]' || hostname === '::1';
+export const cloudAvailable = () => platform() === 'android' ? ANDROID_ON : platform() === 'ios' ? false /* needs a native iOS sign-in plugin: see docs/ios.md */ : platform() === 'web' ? !!WEB_CLIENT_ID && isAllowedWebHost(globalThis.location?.protocol || '', globalThis.location?.hostname || '', desktop()) : false;
 const GoogleDrive = registerPlugin('GoogleDrive');
 
 const read = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } };
@@ -49,6 +51,25 @@ export const _setIdTokenForTests = setIdToken;
 
 let gis = null;
 const loadGis = () => (gis ??= new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = () => res(window.google); s.onerror = () => { gis = null; rej(Error('Could not load Google sign-in. Check your connection.')); }; document.head.append(s); }));
+export function preloadGis() {
+  if (platform() === 'web' && !desktop() && WEB_CLIENT_ID && cloudAvailable() && typeof document !== 'undefined') loadGis().catch(() => {});
+}
+function gisErrorMessage(code, detail = '') {
+  if (code === 'access_denied' || code === 'popup_closed') return 'Sign-in was cancelled.';
+  if (code === 'popup_failed_to_open') return 'Google sign-in pop-up was blocked. Allow pop-ups for this site and try again.';
+  if (code === 'origin_mismatch' || code === 'idpiframe_initialization_failed') {
+    const origin = globalThis.location?.origin || 'this web address';
+    return `Google sign-in could not start on ${origin}. Check Authorised JavaScript origins in Google Cloud and allow cookies/pop-ups.`;
+  }
+  const extra = detail || code;
+  return extra ? `Google sign-in failed: ${extra}` : 'Google sign-in failed.';
+}
+export function validateUserInfo(status, json) {
+  if (status < 200 || status >= 300) throw Error(`Could not verify your Google account (HTTP ${status}). Please try signing in again.`);
+  const email = typeof json?.email === 'string' ? json.email.trim() : '';
+  if (!email) throw Error('Google did not return an email address for your account. Please try again and allow email access.');
+  return { email, name: String(json.name || ''), picture: String(json.picture || '') };
+}
 const DRIVE_SCOPE = SCOPES[0];
 const scopeError = (tok = '') => Object.assign(Error('Allow Drive access to sync. Google did not give Prvlar permission to use its app folder in your Drive.'), { reason: 'scope', token: tok });
 async function getToken(interactive, consent = false) {
@@ -68,8 +89,8 @@ async function getToken(interactive, consent = false) {
   const g = await loadGis();
   return new Promise((res, rej) => {
     const c = g.accounts.oauth2.initTokenClient({ client_id: WEB_CLIENT_ID, scope: SCOPES.join(' '), prompt: consent ? 'consent' : interactive ? '' : 'none', hint: account()?.email, include_granted_scopes: true,
-      callback: r => { if (r.error) return rej(Error(r.error === 'access_denied' ? 'Sign-in was cancelled.' : 'Google sign-in failed: ' + r.error)); if (!g.accounts.oauth2.hasGrantedAllScopes(r, DRIVE_SCOPE)) return rej(scopeError(r.access_token)); token = r.access_token; tokenExp = Date.now() + (Number(r.expires_in) || 3600) * 1000; res(token); },
-      error_callback: e => rej(Error(e?.type === 'popup_closed' ? 'Sign-in was cancelled.' : 'Google sign-in failed.')) });
+      callback: r => { if (r.error) return rej(Error(gisErrorMessage(r.error, r.error_description || r.error))); if (!g.accounts.oauth2.hasGrantedAllScopes(r, DRIVE_SCOPE)) return rej(scopeError(r.access_token)); token = r.access_token; tokenExp = Date.now() + (Number(r.expires_in) || 3600) * 1000; res(token); },
+      error_callback: e => rej(Error(gisErrorMessage(e?.type, e?.message || e?.type))) });
     c.requestAccessToken();
   });
 }
@@ -79,9 +100,13 @@ export async function driveClient(interactive = false) { return drive(await getT
 export async function grantDrive() { token = null; tokenExp = 0; await getToken(true, true); setStatus({ error: '', reason: '' }); }
 export async function signIn() {
   let t; try { t = await getToken(true); } catch (e) { if (e.reason !== 'scope') throw e; t = e.token; setStatus({ error: e.message, reason: 'scope' }); }
+  if (!t) throw Error('Could not verify your Google account. No access token was returned.');
   const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${t}` } });
-  const u = r.ok ? await r.json() : {};
-  write('prvlar-sync-account', { email: u.email || '', name: u.name || '', picture: u.picture || '' });
+  const raw = await r.json().catch(() => ({}));
+  let info;
+  try { info = validateUserInfo(r.status, raw); }
+  catch (e) { token = null; tokenExp = 0; throw e; }
+  write('prvlar-sync-account', info);
   return account();
 }
 export function signOut() {

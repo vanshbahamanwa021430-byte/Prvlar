@@ -41,8 +41,14 @@ function googleSignIn(req, deps) {
           .catch(() => finish({ error: 'token exchange failed' }));
       }
       if (!pkce && u.pathname === '/oauth' && q.method === 'GET') {
+        if (u.searchParams.get('error')) {
+          res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
+          res.end(page('You can close this tab and return to Prvlar.'));
+          if (u.searchParams.get('state') && u.searchParams.get('state') !== state) return finish({ error: 'State mismatch' });
+          return finish({ error: u.searchParams.get('error') });
+        }
         res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
-        res.end(page('Finishing sign-in…') + '<script>fetch("/done",{method:"POST",headers:{"Content-Type":"text/plain"},body:location.hash.slice(1)}).then(function(){history.replaceState(null,"","/oauth");document.body.innerHTML="<p style=\\"font:16px system-ui;padding:24px\\">You can close this tab and return to Prvlar.</p>"})</script>');
+        res.end(page('Finishing sign-in…') + '<script>fetch("/done",{method:"POST",headers:{"Content-Type":"text/plain"},body:location.hash.slice(1)||location.search.slice(1)}).then(function(){history.replaceState(null,"","/oauth");document.body.innerHTML="<p style=\\"font:16px system-ui;padding:24px\\">You can close this tab and return to Prvlar.</p>"})</script>');
         return;
       }
       if (!pkce && u.pathname === '/done' && q.method === 'POST') {
@@ -62,7 +68,7 @@ function googleSignIn(req, deps) {
     });
     const timer = setTimeout(() => finish({ error: 'timeout' }), req.timeoutMs || 180000);
     server.on('error', () => finish({ error: pkce ? 'Could not open a sign-in port' : 'Port 53682 is busy' }));
-    server.listen(pkce ? 0 : (req.port || 53682), '127.0.0.1', () => {
+    server.listen(pkce ? 0 : (req.port ?? 53682), '127.0.0.1', () => {
       const port = server.address().port;
       redirect = pkce ? `http://127.0.0.1:${port}/oauth` : `http://localhost:${port}/oauth`;
       const auth = new URL('https://accounts.google.com/o/oauth2/v2/auth');

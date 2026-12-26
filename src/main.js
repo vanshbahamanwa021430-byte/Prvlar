@@ -40,7 +40,7 @@ try { migrateRoles099(); } catch { /* storage unavailable */ }
 installLogCapture();
 import { platform as gatePlatform } from './core/platform.js';
 import { needsWelcome, afterSignIn, afterGuest, afterSignOut } from './cloud/gate.js';
-import { getIdToken, cloudAvailable, account, syncStatus, syncPrefs, setSyncPrefs, setPassphrase, hasPassphrase, signIn, signOut, grantDrive, syncNow, deleteCloudData, startAutoSync, onSyncStatus, driveClient } from './cloud/cloud.js';
+import { getIdToken, cloudAvailable, preloadGis, account, syncStatus, syncPrefs, setSyncPrefs, setPassphrase, hasPassphrase, signIn, signOut, grantDrive, syncNow, deleteCloudData, startAutoSync, onSyncStatus, driveClient } from './cloud/cloud.js';
 import { registerPlugin } from '@capacitor/core';
 import { checkForUpdate, AUTO_INTERVAL, RELEASES_PAGE, UPDATE_REPO, setUpdateRepo } from './cloud/update.js';
 import { androidInstallListHTML } from './core/install-android.js';
@@ -186,6 +186,7 @@ const uiSizeSeg = () => `<div class="seg ui-size" role="radiogroup" aria-label="
 // First run: three short screens (name, comfort, AI). Shown once; everything is changeable in Settings.
 function welcomeHTML() {
   const busy = state.busy === 'sync';
+  if (cloudAvailable()) preloadGis();
   return `<div class="onboard welcome-gate" role="dialog" aria-modal="true" aria-label="Welcome"><div class="ob-card card"><span class="ob-art">${logo()}</span><h1>Welcome to Prvlar</h1><p>Sign in to back up and sync your study across devices, in your own Google Drive. Or keep everything on this device.</p>${cloudAvailable() ? `<button class="btn primary big block g-btn" data-action="gateSignIn"${state.busy ? ' disabled' : ''}>${busy ? '<span class="spin"></span>' : icon('login', 20)}Sign in with Google</button>` : `<button class="btn primary big block g-btn" disabled aria-disabled="true">${icon('login', 20)}Sign in with Google</button><p class="fine gate-soon">Google sign-in is not available in this browser yet. Continue without an account; everything works on this device.</p>`}<button class="btn ghost block" data-action="gateGuest">Continue without account</button><p class="fine">Works fully offline. You can sign in later in Settings.</p></div></div>`;
 }
 function onboardingHTML() {
@@ -226,9 +227,9 @@ const aiConfig = () => state.fb?.on ? { chain: fallbackChain() } : primaryConfig
 const saveFb = () => { const f = { ...state.fb }; for (const k of ['gemini', 'groq', 'url', 'key']) if (PACK_KEYS.has(f[k])) f[k] = ''; writeJSON('prvlar-fallback', state.remember ? f : { ...f, gemini: '', groq: '', key: '' }); };
 // 0.9.9: Prvlar works offline; the first time anything would go to an online AI service, ask once.
 // 0.9.10: a single "I'm 18 or older" confirmation (flag + date only). Offline features never need it.
-function requireAdult(what) {
+function requireAdult(what, onConfirm = null) {
   if (ageStatus() === 'adult') return true;
-  state.ageAsk = { what }; render(); setTimeout(() => document.getElementById('age-ok')?.focus(), 30);
+  state.ageAsk = { what, onConfirm }; render(); setTimeout(() => document.getElementById('age-ok')?.focus(), 30);
   throw Error(`Confirm your age to ${what}.`);
 }
 function ageModalHTML() {
@@ -2435,7 +2436,7 @@ function accountHTML() {
   const a = account(), st = syncStatus(), p = syncPrefs(), busy = state.busy === 'sync';
   const head = '<h2 class="h2" id="acct-h">Account and sync</h2>';
   if (!cloudAvailable()) return `<section class="card" aria-labelledby="acct-h">${head}<p class="fine">Prvlar works fully without an account. Everything is saved on this device; use Data and backup to move it.${__PUBLIC__ ? '' : ' Google sync is off in this build (no Google client ID configured).'}</p></section>`;
-  if (!a) return `<section class="card" aria-labelledby="acct-h">${head}<p>Optional: sign in with Google to back up and sync your documents, notes and progress across devices. It is stored only in a hidden app folder in <b>your own</b> Google Drive. Your synced data never passes through a Prvlar server, and we can't see it. (Only Smarty’s free AI option and AI answer reports use Prvlar’s small relay; see the Privacy policy.)</p><button class="btn outline big block g-btn" data-action="cloudSignIn"${state.busy ? ' disabled' : ''}>${busy ? '<span class="spin"></span>' : icon('login', 20)}Sign in with Google</button><p class="fine">Asks only for your name, email and access to this app's own Drive folder (not your other files).</p></section>`;
+  if (!a) { preloadGis(); return `<section class="card" aria-labelledby="acct-h">${head}<p>Optional: sign in with Google to back up and sync your documents, notes and progress across devices. It is stored only in a hidden app folder in <b>your own</b> Google Drive. Your synced data never passes through a Prvlar server, and we can't see it. (Only Smarty’s free AI option and AI answer reports use Prvlar’s small relay; see the Privacy policy.)</p><button class="btn outline big block g-btn" data-action="cloudSignIn"${state.busy ? ' disabled' : ''}>${busy ? '<span class="spin"></span>' : icon('login', 20)}Sign in with Google</button><p class="fine">Asks only for your name, email and access to this app's own Drive folder (not your other files).</p></section>`; }
   return `<section class="card" aria-labelledby="acct-h">${head}<div class="acct-row">${icon('user', 22)}<div><b>${esc(a.name || a.email)}</b><span class="fine">${esc(a.email)}</span></div></div>
 <p class="sync-line">${st.error ? `${icon('cloudOff', 16)} <span class="bad">${esc(st.error)}</span>` : st.at ? `${icon('cloud', 16)} Last synced ${new Date(st.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · ${fmtBytes(st.size)} in your Drive${st.conflicts ? ` · ${st.conflicts} conflict${st.conflicts === 1 ? '' : 's'} resolved (newest kept)` : ''}` : `${icon('cloud', 16)} Not synced yet`}</p>
 ${st.reason === 'scope' ? `<div class="code-acts"><button class="btn primary" data-action="cloudGrant"${state.busy ? ' disabled' : ''}>${icon('cloud', 18)}Allow Drive access</button></div><p class="fine">On Google's screen, tick the box that lets Prvlar see and manage its own app data in your Drive.</p>` : ''}<div class="code-acts"><button class="btn primary" data-action="cloudSync"${state.busy ? ' disabled' : ''}>${busy ? '<span class="spin"></span>' : icon('refresh', 18)}Sync now</button><button class="btn outline" data-action="cloudSignOut">${icon('logout', 18)}Sign out</button></div>
@@ -2555,8 +2556,13 @@ async function mountCodeEditor() {
 }
 
 const actions = {
-  ageConfirm() { if (!document.getElementById('age-ok')?.checked) { state.ageAsk.err = 'Tick “I’m 18 or older” to continue, or keep using the offline features.'; render(); return; } confirmAdult(); state.ageAsk = null; state.notice = 'Thanks. Online features are available.'; render(); },
-  ageCancel() { state.ageAsk = null; render(); },
+  ageConfirm() {
+    if (!document.getElementById('age-ok')?.checked) { state.ageAsk.err = 'Tick “I’m 18 or older” to continue, or keep using the offline features.'; render(); return; }
+    const fn = state.ageAsk?.onConfirm;
+    confirmAdult(); state.ageAsk = null; state.error = ''; state.notice = 'Thanks. Online features are available.'; render();
+    if (typeof fn === 'function') run(fn);
+  },
+  ageCancel() { if (/^Confirm your age to /.test(state.error)) state.error = ''; state.ageAsk = null; render(); },
   ageRecheck() { if (isAdult()) { clearAdult(); state.notice = 'Confirmation withdrawn. Online features are off until you confirm again.'; render(); return; } state.ageAsk = { what: 'use online features' }; render(); },
   aiRepCancel() { state.aiRep = null; render(); },
   aiRepSend() {
@@ -2630,7 +2636,7 @@ const actions = {
   async glassDefault() { state.glassBg = ''; await setSetting('glass-bg', ''); applyGlassBg(); render(); },
   async glassNone() { state.glassBg = 'none'; await setSetting('glass-bg', 'none'); applyGlassBg(); render(); },
   cloudGrant: () => cloudDo(async () => { await grantDrive(); await refreshOwner({ afterSignIn: true }); const s = await syncNow({ interactive: true }); if (!s.error) toast('Drive access allowed. Synced.', 'ok'); }),
-  cloudSignIn: () => cloudDo(async () => { requireAdult('sign in with Google'); await signIn(); await refreshOwner({ afterSignIn: true }); startAutoSync(); const s = await syncNow({ interactive: true }); if (!s.error) toast('Signed in. Your data is synced to your Google Drive.', 'ok'); }),
+  cloudSignIn() { requireAdult('sign in with Google', () => actions.cloudSignIn()); return cloudDo(async () => { await signIn(); await refreshOwner({ afterSignIn: true }); startAutoSync(); const s = await syncNow({ interactive: true }); if (!s.error) toast('Signed in. Your data is synced to your Google Drive.', 'ok'); }); },
   cloudSync: () => cloudDo(async () => { const s = await syncNow({ interactive: true }); if (s.error) toast(s.error, 'warn'); else { await reloadAll(); toast('Synced.', 'ok'); } }),
   cloudSignOut() { if (!confirm('Sign out of Google? Your data stays on this device and in your Drive.')) return; signOut();  state.role = null; writeJSON('prvlar-entry', afterSignOut().entry); state.owner = false; ownerPack.remove().finally(() => { state.packStatus = ownerPack.status(); render(); }); render(); },
   devClearLogs() { logs.clear(); render(); }, devClearCrashes() { clearCrashes(); render(); },
@@ -2662,7 +2668,7 @@ const actions = {
   codeNext() { const c = codeState(); loadProblem(suggestProblem(tutorWeak(state.learner || emptyProfile()).map(t => t.name), c.done || [])); render(); },
   codeReset() { const c = codeState(); c.src = starter(c.problem, c.lang); saveCode(); render(); },
   codeExercise() { const c = codeState(), x = c.lesson?.exercise; if (!x) return; loadProblem({ id: 'lesson-' + Date.now(), topic: c.concept || 'Recursion', level: 'easy', title: String(x.title || 'Exercise'), text: String(x.text || ''), fn: String(x.fn), params: (x.params || []).map(String), tests: (x.tests || []).filter(t => Array.isArray(t?.args)).map(t => [t.args, t.expected]) }); c.mode = 'solve'; render(); },
-  gateSignIn: () => cloudDo(async () => { requireAdult('sign in with Google'); await signIn(); const a = afterSignIn(); writeJSON('prvlar-entry', a.entry); writeJSON('prvlar-onboarded', a.onboarded); const n = account()?.name; if (n && !readJSON('prvlar-name', '')) writeJSON('prvlar-name', String(n).split(' ')[0].slice(0, 40)); await refreshOwner({ afterSignIn: true }); startAutoSync(); render(); syncNow({ interactive: true }).catch(() => {}); }),
+  gateSignIn() { requireAdult('sign in with Google', () => actions.gateSignIn()); return cloudDo(async () => { await signIn(); const a = afterSignIn(); writeJSON('prvlar-entry', a.entry); writeJSON('prvlar-onboarded', a.onboarded); const n = account()?.name; if (n && !readJSON('prvlar-name', '')) writeJSON('prvlar-name', String(n).split(' ')[0].slice(0, 40)); await refreshOwner({ afterSignIn: true }); startAutoSync(); render(); syncNow({ interactive: true }).catch(() => {}); }); },
   gateGuest() { writeJSON('prvlar-entry', afterGuest().entry); render(); },
   async devErrLoad() { const e = state.devErr = {}; state.busy = 'deverr'; render();
     try { await Promise.all([

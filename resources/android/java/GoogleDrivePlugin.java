@@ -13,6 +13,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.android.gms.auth.api.identity.AuthorizationRequest;
 import com.google.android.gms.auth.api.identity.AuthorizationResult;
 import com.google.android.gms.auth.api.identity.Identity;
+import com.google.android.gms.common.api.ApiException;
 import com.google.android.gms.common.api.Scope;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,17 +42,44 @@ public class GoogleDrivePlugin extends Plugin {
         return AuthorizationRequest.builder().setRequestedScopes(scopes).build();
     }
 
+    private String formatFailure(Exception e) {
+        if (e instanceof ApiException) {
+            int code = ((ApiException) e).getStatusCode();
+            if (code == 10) {
+                return "Google sign-in configuration mismatch (code 10: DEVELOPER_ERROR). Verify Android package name and signing SHA-1 fingerprint in Google Cloud OAuth.";
+            }
+            String detail = e.getMessage() != null ? e.getMessage() : "Google sign-in failed";
+            return "Google sign-in failed (code " + code + "): " + detail;
+        }
+        return e != null && e.getMessage() != null ? e.getMessage() : "Google sign-in failed";
+    }
+
+    private void rejectStalePending() {
+        if (pending != null) {
+            PluginCall stale = pending;
+            pending = null;
+            stale.reject("Superseded by a new sign-in request", "CANCELLED");
+        }
+    }
+
     @PluginMethod
     public void authorize(PluginCall call) {
+        if (!call.getBoolean("silent", false)) rejectStalePending();
         Identity.getAuthorizationClient(getActivity()).authorize(request(call))
             .addOnSuccessListener(result -> {
                 if (result.hasResolution() && result.getPendingIntent() != null) {
                     if (call.getBoolean("silent", false)) { call.reject("Sign-in needed", "NEEDS_UI"); return; }
+                    rejectStalePending();
                     pending = call;
-                    launcher.launch(new IntentSenderRequest.Builder(result.getPendingIntent().getIntentSender()).build());
+                    try {
+                        launcher.launch(new IntentSenderRequest.Builder(result.getPendingIntent().getIntentSender()).build());
+                    } catch (Exception e) {
+                        pending = null;
+                        call.reject(formatFailure(e), "FAILED");
+                    }
                 } else resolve(call, result);
             })
-            .addOnFailureListener(e -> call.reject(e.getMessage() != null ? e.getMessage() : "Google sign-in failed", "FAILED"));
+            .addOnFailureListener(e -> call.reject(formatFailure(e), "FAILED"));
     }
 
     private void onResult(ActivityResult r) {
@@ -59,7 +87,7 @@ public class GoogleDrivePlugin extends Plugin {
         if (call == null) return;
         if (r.getResultCode() != Activity.RESULT_OK) { call.reject("Sign-in was cancelled", "CANCELLED"); return; }
         try { resolve(call, Identity.getAuthorizationClient(getActivity()).getAuthorizationResultFromIntent(r.getData())); }
-        catch (Exception e) { call.reject(e.getMessage() != null ? e.getMessage() : "Google sign-in failed", "FAILED"); }
+        catch (Exception e) { call.reject(formatFailure(e), "FAILED"); }
     }
 
     private void resolve(PluginCall call, AuthorizationResult result) {

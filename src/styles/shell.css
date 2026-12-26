@@ -27,7 +27,7 @@
 .v-study .ph-back .ph-title { padding-top: 5px; font-size: 24px; font-weight: 800; line-height: 1.22; letter-spacing: -.02em; white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 
 /* toasts */
-.toasts { position: fixed; z-index: 80; left: calc(12px + var(--safe-l)); right: calc(12px + var(--safe-r)); bottom: calc(var(--tab-h) + var(--safe-b) + 12px); display: flex; flex-direction: column; gap: 8px; max-width: 560px; margin: 0 auto; }
+.toasts { position: fixed; z-index: 340; left: calc(12px + var(--safe-l)); right: calc(12px + var(--safe-r)); bottom: calc(var(--tab-h) + var(--safe-b) + 12px); display: flex; flex-direction: column; gap: 8px; max-width: 560px; margin: 0 auto; }
 .toast { display: flex; align-items: flex-start; gap: 10px; padding: 12px 6px 12px 14px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-lg); white-space: pre-wrap; font-size: 14.5px; animation: toast-in .25s ease-out; }
 .toast > .i { margin-top: 1px; }
 .toast p { flex: 1; min-width: 0; margin: 0; max-height: 40vh; overflow: auto; overflow-wrap: anywhere; }
