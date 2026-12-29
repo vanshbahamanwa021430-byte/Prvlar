@@ -143,9 +143,26 @@ export function enhanceDocumentImageData(imgData) {
     const o = i * 4;
     const x = i % width;
     const y = (i - x) / width;
-    const gx = Math.min(gridCols - 1, Math.floor(x / cellW));
-    const gy = Math.min(gridRows - 1, Math.floor(y / cellH));
-    const bg = cellMax[gy * gridCols + gx] || 220;
+    let bg;
+    if (!useGrid) {
+      bg = cellMax[0] || 220;
+    } else {
+      const u = Math.max(0, Math.min(gridCols - 1, (x + 0.5) / cellW - 0.5));
+      const v = Math.max(0, Math.min(gridRows - 1, (y + 0.5) / cellH - 0.5));
+      const x0 = Math.floor(u);
+      const y0 = Math.floor(v);
+      const x1 = Math.min(gridCols - 1, x0 + 1);
+      const y1 = Math.min(gridRows - 1, y0 + 1);
+      const tx = u - x0;
+      const ty = v - y0;
+      const c00 = cellMax[y0 * gridCols + x0];
+      const c10 = cellMax[y0 * gridCols + x1];
+      const c01 = cellMax[y1 * gridCols + x0];
+      const c11 = cellMax[y1 * gridCols + x1];
+      const top = c00 + (c10 - c00) * tx;
+      const bot = c01 + (c11 - c01) * tx;
+      bg = top + (bot - top) * ty || 220;
+    }
     const gain = Math.min(1.65, 255 / bg);
 
     for (let c = 0; c < 3; c++) {

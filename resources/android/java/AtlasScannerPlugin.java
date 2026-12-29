@@ -78,9 +78,12 @@ public class AtlasScannerPlugin extends Plugin {
 
     @PluginMethod
     public void scanDocument(PluginCall call) {
+        // Cap at 12 pages while pages/PDF return as base64 in one JSObject to avoid OOM/bridge overflow
+        // (future follow-up can stream scanned files via content/file URIs).
         GmsDocumentScannerOptions options = new GmsDocumentScannerOptions.Builder()
             .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
             .setGalleryImportAllowed(true)
+            .setPageLimit(12)
             .setResultFormats(
                 GmsDocumentScannerOptions.RESULT_FORMAT_JPEG,
                 GmsDocumentScannerOptions.RESULT_FORMAT_PDF

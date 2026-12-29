@@ -139,7 +139,41 @@ export function mountHandwritingCanvases(rootEl, { getNote, onCommit, onConvertT
       wetCtx.clearRect(0, 0, state.cssW, state.cssH);
       if (state.activeStroke) {
         const outline = strokeOutlinePoints(state.activeStroke);
-        drawOutlineToCanvas(wetCtx, outline, state.activeStroke.color, state.activeStroke.toolType);
+        if (state.activeStroke.toolType === 'eraser') {
+          if (outline.length) {
+            wetCtx.save();
+            wetCtx.globalCompositeOperation = 'source-over';
+            wetCtx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+            wetCtx.strokeStyle = 'rgba(100, 116, 139, 0.65)';
+            wetCtx.lineWidth = 1.25;
+            wetCtx.beginPath();
+            if (outline.length === 1) {
+              wetCtx.arc(outline[0][0], outline[0][1], Math.max(2, state.activeStroke.strokeWidth * 1.25), 0, Math.PI * 2);
+            } else {
+              const len = outline.length;
+              wetCtx.moveTo(outline[0][0], outline[0][1]);
+              for (let i = 0; i < len; i++) {
+                const p0 = outline[i];
+                const p1 = outline[(i + 1) % len];
+                wetCtx.quadraticCurveTo(p0[0], p0[1], (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2);
+              }
+              wetCtx.closePath();
+            }
+            wetCtx.fill();
+            wetCtx.stroke();
+            const pts = state.activeStroke.points;
+            if (pts.length) {
+              const last = pts[pts.length - 1];
+              wetCtx.setLineDash([3, 3]);
+              wetCtx.beginPath();
+              wetCtx.arc(last[0], last[1], Math.max(3, state.activeStroke.strokeWidth * 1.25), 0, Math.PI * 2);
+              wetCtx.stroke();
+            }
+            wetCtx.restore();
+          }
+        } else {
+          drawOutlineToCanvas(wetCtx, outline, state.activeStroke.color, state.activeStroke.toolType);
+        }
       } else if (state.tool === 'stroke-eraser' && state.eraserPoints.length > 0) {
         const last = state.eraserPoints[state.eraserPoints.length - 1];
         wetCtx.save();
@@ -189,7 +223,7 @@ export function mountHandwritingCanvases(rootEl, { getNote, onCommit, onConvertT
       state.activeStroke = {
         id: makeStrokeId(),
         color: isHighlighter ? state.highlighterColor : state.color,
-        strokeWidth: isPixelEraser ? Math.max(8, state.width * 2) : state.width,
+        strokeWidth: state.width,
         toolType: isPixelEraser ? 'eraser' : (isHighlighter ? 'highlighter' : 'pen'),
         hasPressure: e.pointerType === 'pen',
         points: [pt]

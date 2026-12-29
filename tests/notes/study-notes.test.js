@@ -114,3 +114,58 @@ test('recognizeHandwriting and scanDocumentFlow support native plugin and fallba
   assert.equal(scanRes.ocrText, 'Page 1 notes');
   assert.match(new TextDecoder('latin1').decode(scanRes.pdfBytes), /^%PDF-1\.4/);
 });
+
+test('eraseIntersectingStrokes preserves pixel-eraser mask strokes and eraser width is not double-multiplied', async () => {
+  const { readFileSync } = await import('node:fs');
+  const penStroke = { id: 'p1', color: '#111827', strokeWidth: 4.5, toolType: 'pen', points: [[20, 20, 0.5], [60, 20, 0.5]] };
+  const eraserStroke = { id: 'e1', color: '#111827', strokeWidth: 4.5, toolType: 'eraser', points: [[20, 20, 0.5], [60, 20, 0.5]] };
+  const erased = eraseIntersectingStrokes([penStroke, eraserStroke], [[35, 10], [35, 30]], 10);
+  assert.equal(erased.removed, 1);
+  assert.deepEqual(erased.strokes.map(s => s.id), ['e1']);
+
+  const outline = strokeOutlinePoints({ id: 'ew', color: '#111827', strokeWidth: 10, toolType: 'eraser', points: [[0, 0, 0.5], [100, 0, 0.5]] });
+  const ys = outline.map(p => p[1]);
+  const renderedWidth = Math.max(...ys) - Math.min(...ys);
+  // freehand.js scales eraser width once by 2.5 (expected ~25px, definitely not 50px+).
+  assert.ok(renderedWidth > 18 && renderedWidth < 32, `unexpected eraser outline width: ${renderedWidth}`);
+
+  const canvasSrc = readFileSync(new URL('../../src/notes/canvas.js', import.meta.url), 'utf8');
+  assert.ok(!/isPixelEraser\s*\?\s*Math\.max\(8,\s*state\.width\s*\*\s*2\)/.test(canvasSrc), 'canvas.js must not double-multiply eraser width');
+  assert.match(canvasSrc, /activeStroke\.toolType === 'eraser'/, 'canvas.js must render visible preview for pixel eraser');
+});
+
+test('enhanceDocumentImageData smoothly interpolates 8x8 illumination grid without hard tile seams', () => {
+  const width = 64;
+  const height = 64;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      // Shadowed paper background gradient sets per-tile cellMax; row y=20 holds a constant mid-tone
+      // (lum = 105) so output stays unsaturated and any hard tile-border gain jump is exposed.
+      const lum = y === 20 ? 105 : Math.round(160 + (x / (width - 1)) * 85);
+      const o = (y * width + x) * 4;
+      data[o] = lum;
+      data[o + 1] = lum;
+      data[o + 2] = lum;
+      data[o + 3] = 255;
+    }
+  }
+  enhanceDocumentImageData({ data, width, height });
+
+  const y = 20;
+  const row = [];
+  for (let x = 0; x < width; x++) row.push(data[(y * width + x) * 4]);
+  assert.ok(row[0] > 100 && row[0] < 245 && row[width - 1] > 10 && row[width - 1] < 120, `expected non-saturated gradient, got ${row[0]}..${row[width - 1]}`);
+
+  let maxBoundaryJump = 0;
+  for (const bx of [7, 15, 23, 31, 39, 47, 55]) {
+    maxBoundaryJump = Math.max(maxBoundaryJump, Math.abs(row[bx + 1] - row[bx]));
+  }
+  assert.ok(maxBoundaryJump <= 8, `hard tile seam jump detected: ${maxBoundaryJump}`);
+});
+
+test('AtlasScannerPlugin caps document scan pages with setPageLimit', async () => {
+  const { readFileSync } = await import('node:fs');
+  const javaSrc = readFileSync(new URL('../../resources/android/java/AtlasScannerPlugin.java', import.meta.url), 'utf8');
+  assert.match(javaSrc, /\.setPageLimit\(\s*12\s*\)/);
+});

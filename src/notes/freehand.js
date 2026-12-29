@@ -147,6 +147,11 @@ export function eraseIntersectingStrokes(strokes, eraserPoints, radius = 10) {
   const kept = [];
   let removed = 0;
   for (const stroke of list) {
+    // Keep pixel-eraser mask strokes so the stroke-eraser cannot resurrect previously erased ink.
+    if (stroke && stroke.toolType === 'eraser') {
+      kept.push(stroke);
+      continue;
+    }
     let hit = false;
     if (ePts.length === 1) {
       hit = hitTestStroke(stroke, ePts[0][0], ePts[0][1], radius);
