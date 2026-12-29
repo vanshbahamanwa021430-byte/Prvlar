@@ -1,5 +1,8 @@
 // "Report a problem" + automatic error reports. No server of ours: reports POST to the owner's Google Apps Script
 // (responses land in the owner's Google Sheet); copy/share and GitHub/email links are fallbacks. Pure helpers are tested.
+export const PUBLIC_REPORT_EMAIL = 'vanshbahamanwa021430@gmail.com';
+export const PUBLIC_REPORT_REPO = 'vanshbahamanwa021430-byte/Prvlar';
+export const REMOTE_CONFIG_URL = 'https://vanshbahamanwa021430-byte.github.io/Prvlar/config.json';
 const KEYISH = /\b(AIza[\w-]{20,}|gsk_[\w-]{20,}|sk-[\w-]{20,}|ya29\.[\w.-]+|1\/\/[\w-]{20,}|GOCSPX-[\w-]{10,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)\b/g;
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/g, LONGNUM = /\b\d{9,}\b/g;
 export const scrub = s => String(s ?? '').replace(KEYISH, '[key]').replace(EMAIL, '[email]').replace(LONGNUM, '[number]').replace(/(token|key|password|secret)=([^&\s]+)/gi, '$1=[hidden]');

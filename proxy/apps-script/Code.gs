@@ -133,11 +133,54 @@ function report_(req, p) {
   } finally { lock.releaseLock(); }
   return out_(200, { ok: true });
 }
+var PROB_KINDS = { user: 1, auto: 1, crash: 1 };
+function cleanContact_(t) {
+  return String(t == null ? '' : t).replace(/[\u0000-\u001f]/g, '').slice(0, 120);
+}
+function problemReport_(req, p) {
+  var d = req.data || {};
+  var id = String(d.id || '').replace(/[^0-9A-Za-z-]/g, '').slice(0, 64); if (!id) return err_(400, 'Missing report id.');
+  var kind = PROB_KINDS[d.kind] ? d.kind : 'user';
+  var text = clean_(d.text, 4000);
+  var errMsg = d.error && d.error.message ? clean_(d.error.message, 500) : '';
+  var errStack = d.error && d.error.stack ? clean_(d.error.stack, 1500) : '';
+  if (!text && !errMsg) return err_(400, 'Empty report.');
+  var t = today_(), lock = LockService.getScriptLock();
+  try { lock.waitLock(10000); } catch (x) { return err_(429, 'Busy, try again later.', 'PRVLAR_BUSY'); }
+  try {
+    var sh = sheet_('ProblemReports', ['received', 'id', 'kind', 'version', 'platform', 'reported at', 'text', 'error', 'stack', 'diag', 'contact']);
+    var seen = sh.getRange(1, 2, Math.max(1, sh.getLastRow()), 1).getValues().some(function (r) { return r[0] === id; });
+    if (seen) return out_(200, { ok: true, duplicate: true });
+    if (!count_(p, 'pr:' + t + ':' + hash_(String(req.device)), REPORT_DEVICE_DAY)) return err_(429, 'Too many reports from this device today.', 'PRVLAR_LIMIT');
+    if (!count_(p, 'prg:' + t, REPORT_GLOBAL_DAY)) return err_(429, 'Too many reports today.', 'PRVLAR_LIMIT');
+    var diag = d.diag ? clean_(typeof d.diag === 'string' ? d.diag : JSON.stringify(d.diag), 2000) : '';
+    var contact = cleanContact_(d.contact);
+    var row = [new Date().toISOString(), id, kind, clean_(d.version, 20), clean_(d.platform, 20), clean_(d.at, 30), text, errMsg, errStack, diag, contact];
+    sh.appendRow(row);
+    if (count_(p, 'rm:' + t, REPORT_MAIL_DAY)) {
+      try {
+        MailApp.sendEmail(owners_()[0], 'Prvlar: problem report (' + kind + ')',
+          'Kind: ' + kind + '\nVersion: ' + row[3] + '\nPlatform: ' + row[4] + '\nReport id: ' + id +
+          (contact ? '\nContact: ' + contact : '') +
+          '\n\nReport:\n' + text +
+          (errMsg ? '\n\nError: ' + errMsg + (errStack ? '\n' + errStack : '') : '') +
+          (diag ? '\n\nDiagnostics:\n' + diag : '') +
+          '\n\nAll reports: the "Prvlar reports and approvals" Google Sheet, or Developer panel › AI reports.');
+      } catch (x) { /* sheet row is the record */ }
+    }
+  } finally { lock.releaseLock(); }
+  return out_(200, { ok: true });
+}
 function listReports_(req) {
   if (!ownerFromToken_(req.idToken)) return err_(403, 'Only the owner can read reports.', 'PRVLAR_OWNER');
   var sh = sheet_('Reports', ['received', 'id', 'category', 'kind', 'version', 'reported at', 'answer', 'question', 'note']);
   var v = sh.getDataRange().getValues().slice(1).slice(-500);
-  return out_(200, { reports: v.map(function (r) { return { received: String(r[0]), id: r[1], category: r[2], kind: r[3], version: r[4], at: String(r[5]), answer: r[6], question: r[7], note: r[8] }; }) });
+  var psh = sheet_('ProblemReports', ['received', 'id', 'kind', 'version', 'platform', 'reported at', 'text', 'error', 'stack', 'diag', 'contact']);
+  var pv = psh.getDataRange().getValues().slice(1).slice(-500);
+  return out_(200, {
+    reports: v.map(function (r) { return { received: String(r[0]), id: r[1], category: r[2], kind: r[3], version: r[4], at: String(r[5]), answer: r[6], question: r[7], note: r[8] }; }),
+    problemReports: pv.map(function (r) { return { received: String(r[0]), id: r[1], kind: r[2], version: r[3], platform: r[4], at: String(r[5]), text: r[6], error: r[7], stack: r[8], diag: r[9], contact: r[10] }; })
+  });
 }
 function approveRelease_(req) {
   var who = ownerFromToken_(req.idToken); if (!who) return err_(403, 'Only the owner can approve a release.', 'PRVLAR_OWNER');
@@ -164,7 +207,15 @@ function doPost(e) {
   var raw = (e && e.postData && e.postData.contents) || '';
   if (raw.length > MAX_BODY) return err_(413, 'Request too large for the free option. Use your own key for big documents.');
   var req; try { req = JSON.parse(raw); } catch (x) { return err_(400, 'Bad request.'); }
-  if (!req || req.token !== token) return err_(403, 'This proxy only serves the Prvlar app.');
+  if (!req) return err_(400, 'Bad request.');
+  if (req.action === 'problemReport') {
+    if (req.token && req.token !== token) return err_(403, 'This proxy only serves the Prvlar app.');
+    if (!/^device-[0-9a-f-]{36}$/.test(String(req.device || ''))) return err_(400, 'Missing device id.');
+    if (req.eligible !== true) return err_(403, 'Reports need the 18+ confirmation.', 'PRVLAR_AGE');
+    if (raw.length > 20000) return err_(413, 'Report too large.');
+    return problemReport_(req, p);
+  }
+  if (req.token !== token) return err_(403, 'This proxy only serves the Prvlar app.');
   if (!/^device-[0-9a-f-]{36}$/.test(String(req.device || ''))) return err_(400, 'Missing device id.');
   if (req.action === 'approveRelease') return approveRelease_(req);
   if (req.action === 'listReports') return listReports_(req);

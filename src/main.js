@@ -55,7 +55,7 @@ music.keepPlaying = () => state.focusRun.running && state.focusRun.phase === 'fo
 onMusicChange(() => { if (state.view === 'focus') render(); });
 import { speak, stopSpeaking, speechSupported } from './study/speech.js';
 import { drawerHTML, edgeSwipe } from './core/drawer.js';
-import { enqueue as repEnqueue, startRetry as repStartRetry, fetchOwnerReports, wasSent as repWasSent } from './cloud/reportsync.js';
+import { enqueue as repEnqueue, enqueueProblemReport as repEnqueueProblem, startRetry as repStartRetry, fetchOwnerReports, wasSent as repWasSent } from './cloud/reportsync.js';
 import { confirmAdult, clearAdult, ageStatus, isAdult, confirmedOn } from './cloud/age.js';
 import { aiDecision } from './ai/aigate.js';
 import { CATEGORIES as REP_CATS, STATUSES as REP_STATUS, makeReport, addReport, listReports, setStatus as setRepStatus, exportReports, deleteAllReports } from './ai/aireport.js';
@@ -72,8 +72,8 @@ import { weeklyReport, nextWeeklyAt } from './study/weekly.js';
 import { recognitionSupported, recordingSupported, listen as voiceListen, record as voiceRecord } from './ai/voice.js';
 import { readAttachment, attachmentBlock, MAX_FILES } from './ai/attach.js';
 import { SKILLS_KEY, normalizeSkill, upsertSkill, removeSkill, parseSlash, suggestSkill, skillPrompt } from './ai/skills.js';
-import { draftSkill, webSearchAnswer, proxyAction, reportsConfigured } from './ai/ai.js';
-import { buildReport, allowReport, issueUrl, mailtoUrl, postReport, reportText, parseCsv } from './cloud/report.js';
+import { draftSkill, webSearchAnswer, proxyAction, reportsConfigured, discoverRuntimeConfig } from './ai/ai.js';
+import { PUBLIC_REPORT_EMAIL, PUBLIC_REPORT_REPO, buildReport, allowReport, issueUrl, mailtoUrl, reportText, parseCsv } from './cloud/report.js';
 
 // Reaching this line means the device's browser engine could run the app (see public/compat.js).
 window.__atlasBooted = true;
@@ -2381,33 +2381,34 @@ ${l.length ? `<ul class="skill-list">${l.map(x => `<li><div><b>${esc(x.title)}</
 function readSkillForm(ed) { const v = id => document.getElementById(id)?.value || ''; return { ...ed, title: v('sk-title'), when: v('sk-when'), steps: v('sk-steps'), format: v('sk-format') }; }
 
 /* ---------- Report a problem + automatic error reports ---------- */
-// REPORT_URL: the owner's Google Apps Script web app (responses land in the owner's Sheet). Public build config.
-const REPORT_URL = String(import.meta.env?.VITE_REPORT_URL || '').trim();
-let REPORT_EMAIL = '', REPORT_CSV = '';   // the owner pack may set them (never in the public bundle)
-const reportRepo = () => UPDATE_REPO || (/github\.io$/.test(location.hostname) && location.pathname.split('/').filter(Boolean)[0] ? `${location.hostname.split('.')[0]}/${location.pathname.split('/').filter(Boolean)[0]}` : '');
+let REPORT_EMAIL = PUBLIC_REPORT_EMAIL, REPORT_CSV = '';   // the owner pack may override email and set CSV
+const reportRepo = () => UPDATE_REPO || (/github\.io$/.test(location.hostname) && location.pathname.split('/').filter(Boolean)[0] ? `${location.hostname.split('.')[0]}/${location.pathname.split('/').filter(Boolean)[0]}` : '') || PUBLIC_REPORT_REPO;
 const autoReportsOn = () => readJSON('prvlar-report-auto', false) === true && isAdult();   // 0.9.9: opt-in, adults only
 const diagNow = () => ({ version: VERSION, platform: platform(), userAgent: navigator.userAgent, screen: `${innerWidth}×${innerHeight}`, theme: state.theme, online: navigator.onLine, log: [...crashes().slice(-5).map(c => 'crash: ' + c.msg), ...logs.all().filter(l => l.lvl === 'error' || l.lvl === 'warn').slice(-10).map(l => `${l.lvl}: ${l.msg}`)] });
 function reportHTML() {
   const r = state.reportForm || (state.reportForm = { text: '', diag: true, shot: '' }), sent = state.reportSent;
+  const email = REPORT_EMAIL || PUBLIC_REPORT_EMAIL, repo = reportRepo();
   return `${backHead('Report a problem')}<div class="view narrow"><section class="card report-card"><h1 class="h2">${icon('bug', 22)}Report a problem</h1>
-<p class="fine">Tell us what happened. Reports go to the app’s developer${REPORT_URL ? '' : ' through GitHub or email'}; we can’t reply unless you leave a contact.</p>
+<p class="fine">Tell us what happened. Reports go to the app’s developer; we can’t reply unless you leave a contact.</p>
 <label class="field"><span>What went wrong?</span><textarea class="input" id="rp-text" rows="6" maxlength="4000" placeholder="What did you do, what did you expect, what happened instead?">${esc(r.text)}</textarea></label>
 <label class="btn outline file-btn">${icon('camera', 17)}<span>${r.shot ? 'Screenshot added' : 'Add a screenshot (optional)'}</span><input type="file" accept="image/*" data-rpshot hidden></label>${r.shot ? ` <button class="btn ghost sm" data-action="rpShotRm">Remove</button>` : ''}
 <label class="toggle-row compact"><span><b>Include diagnostics</b><span>App version, platform, screen size, theme and recent app errors. No documents, names, emails or keys.</span></span><input type="checkbox" class="switch" id="rp-diag"${r.diag ? ' checked' : ''}></label>
 <label class="field"><span>Contact (optional)</span><input class="input" id="rp-contact" maxlength="120" placeholder="Email or handle, only if you want a reply" value="${esc(r.contact || '')}" autocomplete="off"></label>
-<div class="code-acts">${REPORT_URL ? `<button class="btn primary" data-action="rpSend">${icon('send', 17)}Send report</button>` : ''}${reportRepo() ? `<button class="btn ${REPORT_URL ? 'outline' : 'primary'}" data-action="rpIssue">${icon('share', 17)}Open as GitHub issue</button>` : ''}${REPORT_EMAIL ? `<button class="btn outline" data-action="rpMail">Email it</button>` : ''}<button class="btn outline" data-action="rpCopy">Copy report</button></div>
-${sent ? `<p class="status ok" role="status">${esc(sent)}</p>` : ''}
+<div class="code-acts"><button class="btn primary" data-action="rpSend">${icon('send', 17)}Send report</button>${email ? `<button class="btn outline" data-action="rpMail">Email developer</button>` : ''}${repo ? `<button class="btn outline" data-action="rpIssue">${icon('share', 17)}Open GitHub issue</button>` : ''}${isNative() ? `<button class="btn outline" data-action="rpShare">Share report</button>` : ''}<button class="btn outline" data-action="rpCopy">Copy report</button></div>
+${sent ? `<p class="status ${esc(state.reportSentTone || 'ok')}" role="status">${esc(sent)}</p>` : ''}
 <label class="toggle-row compact"><span><b>Send crash reports automatically</b><span>When the app hits an error, send the error message, app version and platform (never your documents or personal data). A few per day at most.</span></span><input type="checkbox" class="switch" id="rp-auto"${autoReportsOn() ? ' checked' : ''}${isAdult() ? '' : ' disabled aria-describedby="rp-auto-why"'}></label>${isAdult() ? '' : '<p class="fine" id="rp-auto-why">Needs the 18+ confirmation (Settings › Data and backup).</p>'}</section></div>`;
 }
 function reportNow() { const r = state.reportForm || {}; const text = document.getElementById('rp-text')?.value ?? r.text ?? ''; const contact = document.getElementById('rp-contact')?.value ?? r.contact ?? ''; const diag = document.getElementById('rp-diag')?.checked ?? r.diag;
   Object.assign(state.reportForm, { text, contact, diag }); if (!text.trim()) throw Error('Describe the problem first.');
   const rep = buildReport({ text, kind: 'user', diag: diag ? diagNow() : null, contact, error: r.error || null }); if (r.shot) rep.screenshot = r.shot; return rep; }
-// Automatic, silent: errors are posted to the owner's Apps Script (rate-limited per device; no personal data).
+// Automatic, silent: errors are queued for delivery to the developer (rate-limited per device; no personal data).
 async function autoReport(err) {
-  if (!REPORT_URL || !autoReportsOn() || !navigator.onLine) return;
+  if (!autoReportsOn()) return;
   const rep = buildReport({ kind: 'auto', error: err instanceof Error ? err : Error(String(err?.message || err)), diag: { ...diagNow(), log: [] } });
   if (/ResizeObserver|Script error\.?$|AbortError|NetworkError|Failed to fetch|Load failed/i.test(rep.error.message)) return;
-  if (allowReport(localStorage, rep)) postReport(REPORT_URL, rep).catch(() => {});
+  if (!allowReport(localStorage, rep)) return;
+  repEnqueueProblem(rep);
+  if (navigator.onLine !== false && reportsConfigured()) repRetry().catch(() => {});
 }
 window.addEventListener('error', e => autoReport(e.error || e.message));
 window.addEventListener('unhandledrejection', e => autoReport(e.reason));
@@ -2503,7 +2504,7 @@ function viewDev() {
   else if (tab === 'release') { const a = state.relApproved; body = `<section class="card rel-approve"><h3 class="h3">${icon('checkCircle', 18)}Release approval</h3><p>Installed build: <b>Prvlar ${esc(VERSION)}</b> · build <code>${esc(BUILD_ID)}</code></p>
 <p class="fine">Test this build, then approve it. The release is published to everyone only after an owner approval exists for this exact version and build.</p>
 ${a && a.version === VERSION && a.buildId === BUILD_ID ? `<p class="ok-note">${icon('check', 16)} Approved ${esc(fmtDateTime(a.at))}.</p>` : ''}<button class="btn primary" data-action="relApprove"${state.owner && BUILD_ID !== 'dev' ? '' : ' disabled'}>${icon('checkCircle', 17)}Confirm and approve release</button></section>`; }
-  else if (tab === 'reports') { const l = listReports().slice().reverse(); body = `<div class="row"><button class="btn outline sm" data-action="devRepExport">${icon('download', 16)}Export</button><span class="fine">${plural(l.length, 'report')} on this device</span>${state.owner ? `<button class="btn primary sm" data-action="devRepFetch">${icon('download', 16)}Load all reports (server)</button>` : ''}</div>${state.serverReports ? `<h3 class="h3">All reports from users (${state.serverReports.length})</h3><ul class="sm-list srv-reports">${state.serverReports.slice().reverse().map(r => `<li><b>${esc(r.category)}</b> · ${esc(r.kind || '')} · v${esc(r.version || '')} · ${esc(fmtDateTime(r.at))}<br><span class="fine">${esc(String(r.answer || '').slice(0, 300))}</span>${r.question ? `<br><span class="fine"><b>Question:</b> ${esc(r.question)}</span>` : ''}${r.note ? `<br><b>Note:</b> ${esc(r.note)}` : ''}</li>`).join('') || '<li class="muted">No reports on the server yet.</li>'}</ul>` : ''}${l.length ? l.map(r => `<details class="airep"><summary><span class="chip st-${r.status}">${esc(r.status)}</span> ${esc(r.category)} · ${esc(r.kind)} · ${esc(fmtDateTime(r.at))}${repWasSent(r.id) ? ' · sent' : ''}</summary><p><b>Answer:</b> ${esc(r.answer.slice(0, 600))}</p>${r.context ? `<p class="fine"><b>Context:</b> ${esc(r.context)}</p>` : ''}${r.note ? `<p><b>Note:</b> ${esc(r.note)}</p>` : ''}<div class="row">${REP_STATUS.map(st => `<button class="btn ${st === r.status ? 'primary' : 'outline'} sm" data-devrep="${esc(r.id)}:${st}"${st === r.status ? ' aria-pressed="true"' : ''}>${st}</button>`).join('')}</div><ol class="fine audit">${r.audit.map(x => `<li>${esc(fmtDateTime(x.at))}: ${esc(x.by)} — ${esc(x.action)}</li>`).join('')}</ol></details>`).join('') : '<p class="muted">No AI answers have been reported.</p>'}`; }
+  else if (tab === 'reports') { const l = listReports().slice().reverse(); body = `<div class="row"><button class="btn outline sm" data-action="devRepExport">${icon('download', 16)}Export</button><span class="fine">${plural(l.length, 'report')} on this device</span>${state.owner ? `<button class="btn primary sm" data-action="devRepFetch">${icon('download', 16)}Load all reports (server)</button>` : ''}</div>${state.serverReports ? `<h3 class="h3">All reports from users (${state.serverReports.length})</h3><ul class="sm-list srv-reports">${state.serverReports.slice().reverse().map(r => r.text || r.error ? `<li><b>${esc(r.kind || 'problem')}</b>${r.platform ? ` · ${esc(r.platform)}` : ''} · v${esc(r.version || '')} · ${esc(fmtDateTime(r.at))}${r.text ? `<br><span class="fine">${esc(String(r.text).slice(0, 300))}</span>` : ''}${r.error ? `<br><span class="fine"><b>Error:</b> ${esc(String(r.error).slice(0, 200))}</span>` : ''}${r.contact ? `<br><span class="fine"><b>Contact:</b> ${esc(r.contact)}</span>` : ''}</li>` : `<li><b>${esc(r.category)}</b> · ${esc(r.kind || '')} · v${esc(r.version || '')} · ${esc(fmtDateTime(r.at))}<br><span class="fine">${esc(String(r.answer || '').slice(0, 300))}</span>${r.question ? `<br><span class="fine"><b>Question:</b> ${esc(r.question)}</span>` : ''}${r.note ? `<br><b>Note:</b> ${esc(r.note)}` : ''}</li>`).join('') || '<li class="muted">No reports on the server yet.</li>'}</ul>` : ''}${l.length ? l.map(r => `<details class="airep"><summary><span class="chip st-${r.status}">${esc(r.status)}</span> ${esc(r.category)} · ${esc(r.kind)} · ${esc(fmtDateTime(r.at))}${repWasSent(r.id) ? ' · sent' : ''}</summary><p><b>Answer:</b> ${esc(r.answer.slice(0, 600))}</p>${r.context ? `<p class="fine"><b>Context:</b> ${esc(r.context)}</p>` : ''}${r.note ? `<p><b>Note:</b> ${esc(r.note)}</p>` : ''}<div class="row">${REP_STATUS.map(st => `<button class="btn ${st === r.status ? 'primary' : 'outline'} sm" data-devrep="${esc(r.id)}:${st}"${st === r.status ? ' aria-pressed="true"' : ''}>${st}</button>`).join('')}</div><ol class="fine audit">${r.audit.map(x => `<li>${esc(fmtDateTime(x.at))}: ${esc(x.by)} — ${esc(x.action)}</li>`).join('')}</ol></details>`).join('') : '<p class="muted">No AI answers have been reported.</p>'}`; }
   else if (tab === 'crash') { const c = crashes(); body = `<button class="btn outline sm" data-action="devClearCrashes">Clear</button>${c.length ? c.slice().reverse().map(x => `<details><summary>${new Date(x.at).toLocaleString()} · ${esc(x.msg.slice(0, 80))}</summary>${pre(x.stack || x.msg)}</details>`).join('') : '<p class="muted">No crashes recorded.</p>'}`; }
   else if (tab === 'pack') body = ownerPackHTML();
   else if (tab === 'access') { const list = roleList();
@@ -2781,10 +2782,34 @@ const actions = {
       REPORT_CSV ? fetch(REPORT_CSV).then(r => { if (!r.ok) throw Error(`Sheet answered ${r.status}`); return r.text(); }).then(t => { e.sheet = parseCsv(t); }).catch(x => { e.sheetErr = x.message || 'Could not read the Sheet.'; }) : null,
       reportRepo() ? fetch(`https://api.github.com/repos/${reportRepo()}/issues?labels=user-report&state=all&per_page=30`, { headers: { Accept: 'application/vnd.github+json' } }).then(r => { if (!r.ok) throw Error(`GitHub answered ${r.status}`); return r.json(); }).then(j => { e.gh = j.filter(i => !i.pull_request); }).catch(x => { e.ghErr = x.message; }) : null]); }
     finally { state.busy = ''; render(); } },
-  reportFromToast() { const msg = state.error; state.error = ''; state.reportForm = { text: '', diag: true, shot: '', error: { message: msg } }; state.reportSent = ''; go('report'); },
-  async rpSend() { requireAdult('send a problem report'); const rep = reportNow(); if (!allowReport(localStorage, rep)) return toast('You’ve sent a few reports already. Please try again in an hour.', 'warn'); const ok = await postReport(REPORT_URL, { ...rep, screenshot: rep.screenshot ? rep.screenshot.slice(0, 400000) : undefined }); state.reportSent = ok ? 'Thanks! Your report was sent.' : 'Could not send. Use “Copy report” or GitHub instead.'; if (ok) state.reportForm = { text: '', diag: true, shot: '' }; render(); },
-  rpIssue() { const rep = reportNow(); window.open(issueUrl(reportRepo(), rep), '_blank', 'noopener'); state.reportSent = rep.screenshot ? 'GitHub opened. Drag your screenshot into the issue before submitting.' : 'GitHub opened in a new tab. Submit the issue there.'; render(); },
-  rpMail() { location.href = mailtoUrl(REPORT_EMAIL, reportNow()); },
+  reportFromToast() { const msg = state.error; state.error = ''; state.reportForm = { text: '', diag: true, shot: '', error: { message: msg } }; state.reportSent = ''; state.reportSentTone = ''; go('report'); },
+  async rpSend() {
+    requireAdult('send a problem report');
+    const rep = reportNow();
+    if (!allowReport(localStorage, rep)) return toast('You’ve sent a few reports already. Please try again in an hour.', 'warn');
+    const entry = repEnqueueProblem(rep);
+    state.reportSentTone = 'ok';
+    state.reportSent = 'Sending your report…'; render();
+    const res = await repRetry().catch(() => ({ sent: 0, left: 1 }));
+    if (!res.left || repWasSent(entry.id)) {
+      state.reportSentTone = 'ok';
+      state.reportSent = 'Thanks! Your report was sent to the developer.';
+      state.reportForm = { text: '', diag: true, shot: '' };
+    } else if (!reportsConfigured()) {
+      state.reportSentTone = 'warn';
+      state.reportSent = 'Report saved on this device (direct delivery is not active yet). Tap “Email developer” or “Open GitHub issue” to send it right now.';
+    } else if (navigator.onLine === false) {
+      state.reportSentTone = 'warn';
+      state.reportSent = 'Saved offline on this device. It will be sent automatically when you are back online.';
+    } else {
+      state.reportSentTone = 'warn';
+      state.reportSent = 'Saved on this device, but sending failed for now. We will retry automatically — or use “Email developer” / “Open GitHub issue”.';
+    }
+    render();
+  },
+  rpIssue() { const rep = reportNow(); openExternal(issueUrl(reportRepo(), rep)); state.reportSentTone = 'ok'; state.reportSent = rep.screenshot ? 'GitHub opened. Drag your screenshot into the issue before submitting.' : 'GitHub opened in a new tab. Submit the issue there.'; render(); },
+  rpMail() { openExternal(mailtoUrl(REPORT_EMAIL || PUBLIC_REPORT_EMAIL, reportNow())); },
+  async rpShare() { const r = await shareText('Prvlar problem report', reportText(reportNow())); if (r === 'copied') toast('Report copied. Paste it wherever you like.'); },
   async rpCopy() { const t = reportText(reportNow()); try { await navigator.clipboard.writeText(t); toast('Report copied. Paste it wherever you like.'); } catch { if (navigator.share) navigator.share({ title: 'Prvlar problem report', text: t }).catch(() => {}); } },
   rpShotRm() { state.reportForm.shot = ''; render(); },
   smPlus() { state.smPlus = !state.smPlus; state.smPickSkill = false; render(); },
@@ -3391,11 +3416,14 @@ applyUiSize();
 // Perf (0.9.10): maths/sanitiser bundle loads at once only when a chat is open, otherwise in idle time.
 { const pv = () => preloadVisuals().then(() => { if (['chat', 'smarty'].includes(state.view)) render(); }).catch(() => {}); if (['chat', 'smarty'].includes(state.view)) pv(); else (globalThis.requestIdleCallback || (f => setTimeout(f, 1200)))(pv, { timeout: 4000 }); }
 requestPersistence();
-// Run-time config (config.json next to the app): lets the owner switch on the free proxy without a rebuild.
-fetch('./config.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(c => {
-  if (!c?.freeProxy || !setFreeProxy(c.freeProxy, c.freeToken)) return;
-  const v = readJSON('prvlar-ai', {});
-  if (!v.mode && !state.key.trim()) { state.ai = { mode: 'prvlar', url: '', model: '', vision: true }; render(); }
+// Run-time config (config.json next to the app, with remote GitHub Pages fallback for installed builds):
+// lets the owner switch on the free proxy or report endpoint without a rebuild.
+discoverRuntimeConfig().then(c => {
+  if (c?.freeProxy && setFreeProxy(c.freeProxy, c.freeToken)) {
+    const v = readJSON('prvlar-ai', {});
+    if (!v.mode && !state.key.trim()) { state.ai = { mode: 'prvlar', url: '', model: '', vision: true }; render(); }
+  }
+  if (reportsConfigured()) repRetry().catch(() => {});
 }).catch(() => {});
 autoCheckUpdate();
 /* ---------- Owner pack: owner-only content, decrypted at runtime from the owner's own Drive (see ownerpack.js) ---------- */
@@ -3412,7 +3440,7 @@ const packCtx = {
   addExams: list => { const ps = list.map(normalizeProfile), ids = new Set(ps.map(p => p.id)); BUILTIN = [...BUILTIN.filter(p => !ids.has(p.id)), ...ps]; return () => { BUILTIN = BUILTIN.filter(p => !ids.has(p.id)); }; },
   addServerPreset: (key, preset, help) => { SERVER_PRESETS[key] = { label: preset.label, url: preset.url, model: preset.model, brand: preset.brand }; SERVER_HELP[key] = help; SELF_HOSTED.push(key); return () => { delete SERVER_PRESETS[key]; delete SERVER_HELP[key]; SELF_HOSTED.splice(SELF_HOSTED.indexOf(key), 1); }; },
   // Owner pack's own Gemini/Groq keys: used in memory only (never written to storage or synced), only where the owner has none.
-  setReportConfig: c => { const old = [REPORT_EMAIL, REPORT_CSV]; REPORT_EMAIL = String(c?.email || ''); REPORT_CSV = /^https:\/\//.test(c?.csv || '') ? c.csv : ''; return () => { [REPORT_EMAIL, REPORT_CSV] = old; }; },
+  setReportConfig: c => { const old = [REPORT_EMAIL, REPORT_CSV]; REPORT_EMAIL = String(c?.email || '') || PUBLIC_REPORT_EMAIL; REPORT_CSV = /^https:\/\//.test(c?.csv || '') ? c.csv : ''; return () => { [REPORT_EMAIL, REPORT_CSV] = old; }; },
   setAiKeys: k => { const g = String(k?.gemini || ''), q = String(k?.groq || ''); const before = { key: state.key, gemini: state.fb.gemini, groq: state.fb.groq };
     const u = String(k?.url || ''), uk = String(k?.urlKey || ''); before.url = state.fb.url; before.fbKey = state.fb.key; before.on = state.fb.on;
     if (g && !state.key.trim()) state.key = g; if (g && !state.fb.gemini.trim()) state.fb.gemini = g; if (q && !state.fb.groq.trim()) state.fb.groq = q;

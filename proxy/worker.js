@@ -28,6 +28,26 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: ok ? 204 : 403, headers: ok ? cors(origin) : {} });
     if (!ok) return err('This proxy only serves the Prvlar app.', 403);
     if (req.method === 'GET' && url.pathname === '/v1/models') return json({ data: [{ id: 'auto' }] }, 200, origin);
+    if (req.method === 'POST' && (url.pathname === '/' || url.pathname === '/report')) {
+      let body; try { const t = await req.text(); if (t.length > 20000) return json({ status: 413, body: { error: { message: 'Report too large.' } } }, 413, origin); body = JSON.parse(t); } catch { return json({ status: 400, body: { error: { message: 'Bad request.' } } }, 400, origin); }
+      if (body?.action === 'problemReport') {
+        const device = String(body.device || (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''));
+        if (!/^device-[0-9a-f-]{36}$/.test(device)) return json({ status: 400, body: { error: { message: 'Missing device id.' } } }, 400, origin);
+        if (body.eligible !== true) return json({ status: 403, body: { error: { message: 'PRVLAR_AGE: Reports need the 18+ confirmation.', code: 'PRVLAR_AGE' } } }, 403, origin);
+        const text = String(body.data?.text || '').trim(), errMsg = String(body.data?.error?.message || '').trim();
+        if (!text && !errMsg) return json({ status: 400, body: { error: { message: 'Empty report.' } } }, 400, origin);
+        const d = day(), id = await sha(device), pk = `pr:${d}:${id}`;
+        const n = Number(await env.COUNTS.get(pk)) || 0;
+        if (n >= 10) return json({ status: 429, body: { error: { message: 'PRVLAR_LIMIT: Too many reports from this device today.', code: 'PRVLAR_LIMIT' } } }, 429, origin);
+        if (!env.REPORT_WEBHOOK_URL) return json({ status: 503, body: { error: { message: 'Problem reports are not configured on this worker.' } } }, 503, origin);
+        await env.COUNTS.put(pk, String(n + 1), { expirationTtl: 172800 });
+        try {
+          const r = await fetch(env.REPORT_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          return json({ status: r.ok ? 200 : 502, body: { ok: r.ok } }, r.ok ? 200 : 502, origin);
+        } catch { return json({ status: 502, body: { error: { message: 'Could not deliver report.' } } }, 502, origin); }
+      }
+      return json({ status: 400, body: { error: { message: 'Unknown action.' } } }, 400, origin);
+    }
     if (req.method !== 'POST' || url.pathname !== '/v1/chat/completions') return err('Not found.', 404, origin);
     if (!env.GEMINI_KEY) return err('The free option is not set up yet.', 503, origin);
 

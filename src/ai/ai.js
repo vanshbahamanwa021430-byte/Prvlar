@@ -7,6 +7,7 @@ import { sourceContext, verifySources } from '../study/structure.js';
 import { postJson, getJson } from '../cloud/net.js';
 import { PLAN_SYSTEM, planPrompt, validatePlanQuestions, ANALYSIS_SYSTEM } from '../exams/examprofile.js';
 import { buildBlocks, outlinePrompt, applyOutline, OUTLINE_SYSTEM } from './aimap.js';
+import { REMOTE_CONFIG_URL } from '../cloud/report.js';
 
 const MIN_SOURCE_CHARS = 2000;
 
@@ -56,19 +57,53 @@ async function gasPost(endpoint, device, payload, timeout) {
     return new Response(JSON.stringify(j.body ?? {}), { status: Number(j.status) || 502, headers: { 'Content-Type': 'application/json' } });
   } finally { clearTimeout(t); }
 }
-// 0.9.10: non-chat proxy actions (AI answer reports). Same simple request shape; returns { status, body }.
+// 0.9.10 / 0.10.0: non-chat proxy actions (AI answer & problem reports). Supports both Apps Script /exec and Worker HTTPS endpoints.
+export let REPORT_ENDPOINT = '';
+export function setReportEndpoint(url) {
+  const u = String(url || '').trim().replace(/\/+$/, '');
+  if (!/^https:\/\//.test(u)) { REPORT_ENDPOINT = ''; return false; }
+  REPORT_ENDPOINT = u;
+  return true;
+}
+setReportEndpoint((import.meta.env && import.meta.env.VITE_REPORT_URL) || '');
+export async function discoverRuntimeConfig({
+  localUrl = './config.json',
+  remoteUrl = REMOTE_CONFIG_URL,
+  isRemoteFallbackNeeded,
+  fetchImpl = globalThis.fetch
+} = {}) {
+  const read = async u => {
+    try {
+      const r = await fetchImpl(u, { cache: 'no-cache' });
+      return r && r.ok ? await r.json() : null;
+    } catch { return null; }
+  };
+  let cfg = (await read(localUrl)) || null;
+  const hasAny = !!(cfg?.reportUrl || cfg?.freeProxy || REPORT_ENDPOINT || FREE.url);
+  const needRemote = typeof isRemoteFallbackNeeded === 'boolean'
+    ? isRemoteFallbackNeeded
+    : !/github\.io$/i.test(String(globalThis.location?.hostname || ''));
+  if (!hasAny && needRemote && remoteUrl) {
+    const remote = await read(remoteUrl);
+    if (remote && typeof remote === 'object') cfg = { ...(cfg || {}), ...remote };
+  }
+  if (cfg?.freeProxy) setFreeProxy(cfg.freeProxy, cfg.freeToken || '');
+  if (cfg?.reportUrl) setReportEndpoint(cfg.reportUrl);
+  return cfg;
+}
 export async function proxyAction(action, device, data = {}, { timeout = 20000, withToken = false, fetchImpl = fetch } = {}) {
-  if (!FREE.url || !isGas(FREE.url)) return { status: 0, body: { error: { message: 'Reports server not configured.' } } };
+  const endpoint = REPORT_ENDPOINT || FREE.url;
+  if (!endpoint || !/^https:\/\//.test(endpoint)) return { status: 0, body: { error: { message: 'Reports server not configured.' } } };
   const idToken = withToken ? await Promise.race([idTokenSource().catch(() => ''), new Promise(r => setTimeout(() => r(''), 5000))]) : '';
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), timeout);
   try {
-    const r = await fetchImpl(FREE.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: FREE.token, eligible: !!eligibleSource(), device, data, ...(idToken ? { idToken } : {}) }), signal: ctl.signal, redirect: 'follow' });
+    const r = await fetchImpl(endpoint, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: FREE.token, eligible: !!eligibleSource(), device, data, ...(idToken ? { idToken } : {}) }), signal: ctl.signal, redirect: 'follow' });
     const j = await r.json().catch(() => ({ status: 502, body: {} }));
     return { status: Number(j.status) || 502, body: j.body ?? {} };
   } catch (e) { return { status: 0, body: { error: { message: String(e?.message || e) } } }; } finally { clearTimeout(t); }
 }
-// 0.9.10: whether problem/AI-answer reports can reach the owner right now (proxy URL configured).
-export const reportsConfigured = () => !!FREE.url && isGas(FREE.url);
+// Whether problem/AI-answer reports can reach the owner right now (report endpoint or proxy URL configured).
+export const reportsConfigured = () => /^https:\/\//.test(REPORT_ENDPOINT || FREE.url || '');
 export const isFreeLimit = e => /PRVLAR_LIMIT/.test(String(e?.message || e || ''));
 
 // Plain http is only allowed to this device or the local network (private IPv4 ranges, localhost, *.local).
