@@ -1,0 +1,106 @@
+/* Prvlar — bright study theme.
+   Royal-blue actions, a blue-to-violet call to action, white rounded cards on a soft glowing background,
+   blue chapters and green sections on the map. Light and dark (navy) themes.
+   Works back to 2019-era Android WebView / iOS 14 Safari: no :has(), the is() selector, color-mix(), inset or aspect-ratio. */
+
+:root {
+  --bg: #F4F7FC; --surface: #FFFFFF; --surface-2: #F1F4FA; --surface-3: #E6EBF4; --chip: #E8EDF6; --glass: rgba(246, 249, 254, .86);
+  --line: #E3E8F1; --line-2: #D2DAE7;
+  --ink: #0F1A3D; --ink-1: #2B3556; --ink-2: #5A6481; --ink-3: #8A93AB;
+  --blue: #2F6BFF; --blue-2: #1F55E6; --blue-wash: #EAF1FF; --blue-ink: #1C4BC9; --blue-line: #C9DAFF;
+  --violet: #7B6CF6; --violet-wash: #F0EDFF;
+  --sky: #1E8BFF; --sky-wash: #E5F3FF;
+  --green: #22B07D; --green-wash: #E3F6EC; --green-ink: #12704F;
+  --amber: #F5A524; --amber-wash: #FFF3DB; --amber-ink: #8F5B07;
+  --red: #E5484D; --red-wash: #FDECEC; --red-ink: #B4262B;
+  --pdf: #E5484D; --pdf-wash: #FFEDED;
+  --cta: linear-gradient(95deg, #1E7BFF 0%, #5B7CFF 55%, #8A7CF8 100%);
+  --cta-shadow: 0 14px 28px -12px rgba(76, 110, 255, .7);
+  --blue-shadow: 0 8px 18px -8px rgba(47, 107, 255, .65);
+  --shadow-sm: 0 1px 2px rgba(15, 26, 61, .06);
+  --shadow: 0 1px 2px rgba(15, 26, 61, .04), 0 10px 30px -14px rgba(32, 62, 140, .22);
+  --shadow-lg: 0 24px 60px -18px rgba(15, 26, 61, .38);
+  --n0: #0B5CC1; --n0-ink: #FFFFFF;
+  --n1: #E3EEFF; --n1-line: #A9C6FA; --n1-ink: #14306E;
+  --n2: #E8F6E6; --n2-line: #A7D7A4; --n2-ink: #1E5A2B;
+  --n3: #FFF3DC; --n3-line: #F2C877; --n3-ink: #6B470C;
+  --n4: #F1EDFF; --n4-line: #C7B8F7; --n4-ink: #43328F;
+  --e1: #2F7BEA; --e2: #3BAA62; --e3: #E0A53A; --e4: #8E7BEF;
+  --grid-dot: #D6DEEC;
+  --hp1: #EEF2FF; --hp2: #E2E8FF; --hp3: #D1DBFF;
+  --blobs: radial-gradient(520px 380px at 105% -5%, rgba(160, 138, 255, .22), rgba(160, 138, 255, 0) 70%),
+           radial-gradient(460px 420px at -12% 36%, rgba(255, 190, 150, .2), rgba(255, 190, 150, 0) 70%),
+           radial-gradient(640px 460px at 60% 108%, rgba(110, 160, 255, .18), rgba(110, 160, 255, 0) 70%);
+  --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%235A6481' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --f: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --r-sm: 10px; --r: 12px; --r-md: 16px; --r-lg: 20px; --r-xl: 24px;
+  --tab-h: 64px;
+  --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #0A1430; --surface: #101C3D; --surface-2: #15234A; --surface-3: #1E2E5B; --chip: #1A2952; --glass: rgba(10, 20, 48, .86);
+  --line: #22325F; --line-2: #2E4176;
+  --ink: #EEF2FF; --ink-1: #D3DBF2; --ink-2: #A3AECB; --ink-3: #7884A6;
+  --blue: #4D8DFF; --blue-2: #6FA3FF; --blue-wash: #172A5E; --blue-ink: #A9C6FF; --blue-line: #2D4C93;
+  --violet: #A396FF; --violet-wash: #261F55;
+  --sky: #4FB0FF; --sky-wash: #102F55;
+  --green: #34C78F; --green-wash: #0E3329; --green-ink: #86E3BD;
+  --amber: #F5B54A; --amber-wash: #3A2C12; --amber-ink: #F7CD80;
+  --red: #FF6B70; --red-wash: #3E1A24; --red-ink: #FFA5A8;
+  --pdf: #FF6B70; --pdf-wash: #3E1A24;
+  --cta: linear-gradient(95deg, #2F7BFF 0%, #5B7CFF 55%, #8F80FA 100%);
+  --cta-shadow: 0 14px 30px -12px rgba(76, 120, 255, .75);
+  --blue-shadow: 0 8px 22px -8px rgba(77, 141, 255, .8);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .25), 0 14px 34px -16px rgba(0, 0, 0, .65);
+  --shadow-lg: 0 24px 60px -18px rgba(0, 0, 0, .7);
+  --n0: #2F6BFF; --n0-ink: #FFFFFF;
+  --n1: #12305E; --n1-line: #2F6FD6; --n1-ink: #DCE8FF;
+  --n2: #163A26; --n2-line: #3E9C5D; --n2-ink: #CFF3DA;
+  --n3: #35301A; --n3-line: #B39A3A; --n3-ink: #F4E6B2;
+  --n4: #2A2352; --n4-line: #7D6BE0; --n4-ink: #E2DCFF;
+  --e1: #4D9BFF; --e2: #E3A33B; --e3: #C9B13A; --e4: #9C8CFF;
+  --grid-dot: #1E2D57;
+  --hp1: #142452; --hp2: #1A2D66; --hp3: #243A7E;
+  --blobs: radial-gradient(520px 380px at 105% -5%, rgba(110, 90, 255, .22), rgba(110, 90, 255, 0) 70%),
+           radial-gradient(520px 420px at -12% 40%, rgba(40, 110, 255, .16), rgba(40, 110, 255, 0) 70%),
+           radial-gradient(640px 460px at 60% 108%, rgba(60, 120, 255, .16), rgba(60, 120, 255, 0) 70%);
+  --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23A3AECB' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #0A1430; --surface: #101C3D; --surface-2: #15234A; --surface-3: #1E2E5B; --chip: #1A2952; --glass: rgba(10, 20, 48, .86);
+    --line: #22325F; --line-2: #2E4176;
+    --ink: #EEF2FF; --ink-1: #D3DBF2; --ink-2: #A3AECB; --ink-3: #7884A6;
+    --blue: #4D8DFF; --blue-2: #6FA3FF; --blue-wash: #172A5E; --blue-ink: #A9C6FF; --blue-line: #2D4C93;
+    --violet: #A396FF; --violet-wash: #261F55;
+    --sky: #4FB0FF; --sky-wash: #102F55;
+    --green: #34C78F; --green-wash: #0E3329; --green-ink: #86E3BD;
+    --amber: #F5B54A; --amber-wash: #3A2C12; --amber-ink: #F7CD80;
+    --red: #FF6B70; --red-wash: #3E1A24; --red-ink: #FFA5A8;
+    --pdf: #FF6B70; --pdf-wash: #3E1A24;
+    --cta: linear-gradient(95deg, #2F7BFF 0%, #5B7CFF 55%, #8F80FA 100%);
+    --cta-shadow: 0 14px 30px -12px rgba(76, 120, 255, .75);
+    --blue-shadow: 0 8px 22px -8px rgba(77, 141, 255, .8);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3);
+    --shadow: 0 1px 2px rgba(0, 0, 0, .25), 0 14px 34px -16px rgba(0, 0, 0, .65);
+    --shadow-lg: 0 24px 60px -18px rgba(0, 0, 0, .7);
+    --n0: #2F6BFF; --n0-ink: #FFFFFF;
+    --n1: #12305E; --n1-line: #2F6FD6; --n1-ink: #DCE8FF;
+    --n2: #163A26; --n2-line: #3E9C5D; --n2-ink: #CFF3DA;
+    --n3: #35301A; --n3-line: #B39A3A; --n3-ink: #F4E6B2;
+    --n4: #2A2352; --n4-line: #7D6BE0; --n4-ink: #E2DCFF;
+    --e1: #4D9BFF; --e2: #E3A33B; --e3: #C9B13A; --e4: #9C8CFF;
+    --grid-dot: #1E2D57;
+    --hp1: #142452; --hp2: #1A2D66; --hp3: #243A7E;
+    --blobs: radial-gradient(520px 380px at 105% -5%, rgba(110, 90, 255, .22), rgba(110, 90, 255, 0) 70%),
+             radial-gradient(520px 420px at -12% 40%, rgba(40, 110, 255, .16), rgba(40, 110, 255, 0) 70%),
+             radial-gradient(640px 460px at 60% 108%, rgba(60, 120, 255, .16), rgba(60, 120, 255, 0) 70%);
+    --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23A3AECB' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    color-scheme: dark;
+  }
+}
+

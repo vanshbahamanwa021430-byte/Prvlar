@@ -1,33 +1,73 @@
-# iOS (PUBLIC edition, bundle id com.knowledgeatlas.app). Always builds an unsigned Simulator app.
-# If signing secrets are set (IOS_CERT_P12_BASE64, IOS_CERT_PASSWORD, IOS_PROFILE_BASE64, IOS_TEAM_ID), also an .ipa.
+# iOS (PUBLIC edition). Always builds both an unsigned Simulator app and an unsigned device .ipa (for Sideloadly / AltStore).
+# If signing secrets are set (IOS_CERT_P12_BASE64, IOS_CERT_PASSWORD, IOS_PROFILE_BASE64, IOS_TEAM_ID), also builds a signed .ipa.
 name: iOS build
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   ios:
-    runs-on: macos-latest
+    # Xcode only runs on macOS. On a private repository, macOS minutes count 10x against the free allowance.
+    runs-on: macos-15
+    timeout-minutes: 45
     env:
       HAS_SIGNING: ${{ secrets.IOS_CERT_P12_BASE64 != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout repository
+        uses: actions/checkout@v5
+      - name: Set up Node 22
+        uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: '22'
           cache: npm
-      - run: npm ci
-      - run: npm run ios:sync
+      - name: Install JavaScript dependencies
+        run: npm ci
+      - name: Check source and run tests
+        run: |
+          npm run check
+          npm test
+      - name: Generate the Xcode project
+        run: |
+          npm run ios:sync
+          test -d ios/App/App.xcworkspace || { echo 'ERROR: ios/App/App.xcworkspace missing (CocoaPods install failed?)'; exit 1; }
+          xcodebuild -version
       - name: Simulator build (unsigned)
         run: |
           cd ios/App
           xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
           cd build/Build/Products/Release-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/Prvlar-ios-simulator.zip" App.app
-      - uses: actions/upload-artifact@v4
+      - name: Upload Simulator app
+        uses: actions/upload-artifact@v5
         with:
           name: Prvlar-ios-simulator
           path: Prvlar-ios-simulator.zip
+          if-no-files-found: error
+          retention-days: 14
+      - name: Build and package unsigned device .ipa
+        shell: bash
+        run: |
+          xcodebuild -quiet \
+            -workspace ios/App/App.xcworkspace -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App-unsigned.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            archive
+          APP="$RUNNER_TEMP/App-unsigned.xcarchive/Products/Applications/App.app"
+          test -d "$APP" || { echo 'ERROR: App.app not found in the archive'; find "$RUNNER_TEMP/App-unsigned.xcarchive" -maxdepth 4 | head -40; exit 1; }
+          mkdir -p "$RUNNER_TEMP/unsigned-ipa/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/unsigned-ipa/Payload/"
+          (cd "$RUNNER_TEMP/unsigned-ipa" && zip -qry "$GITHUB_WORKSPACE/Prvlar-unsigned.ipa" Payload)
+          ls -lh Prvlar-unsigned.ipa
+      - name: Upload unsigned device IPA
+        uses: actions/upload-artifact@v5
+        with:
+          name: Prvlar-iOS-unsigned-IPA
+          path: Prvlar-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
       - name: Signed .ipa (only with signing secrets)
         if: env.HAS_SIGNING == 'true'
         env:
@@ -45,8 +85,9 @@ jobs:
           /usr/libexec/PlistBuddy -c "Clear dict" -c "Add :method string app-store" -c "Add :teamID string $TEAM_ID" $RUNNER_TEMP/export.plist
           xcodebuild -exportArchive -archivePath $RUNNER_TEMP/App.xcarchive -exportOptionsPlist $RUNNER_TEMP/export.plist -exportPath $RUNNER_TEMP/ipa
           cp $RUNNER_TEMP/ipa/*.ipa "$GITHUB_WORKSPACE/Prvlar.ipa"
-      - if: env.HAS_SIGNING == 'true'
-        uses: actions/upload-artifact@v4
+      - name: Upload signed IPA
+        if: env.HAS_SIGNING == 'true'
+        uses: actions/upload-artifact@v5
         with:
           name: Prvlar-ios-ipa
           path: Prvlar.ipa

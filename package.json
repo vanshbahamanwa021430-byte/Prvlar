@@ -1,6 +1,6 @@
 {
   "name": "prvlar",
-  "version": "0.9.9",
+  "version": "0.10.0",
   "description": "Personal document learning and test centre",
   "author": "Prvlar",
   "private": true,
@@ -16,7 +16,7 @@
     "build:web": "vite build --outDir dist-web && node scripts/check-public.mjs dist-web",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node scripts/run-tests.mjs",
-    "check": "node --check src/patternbuilder.js && node --check src/main.js && node --check src/engine.js && node --check src/structure.js && node --check src/ai.js && node --check src/documents.js && node --check src/storage.js && node --check src/net.js && node --check src/flowchart.js && node --check src/brand.js && node --check src/icons.js && node --check src/platform.js && node --check src/insights.js && node --check src/aimap.js && node --check src/srs.js && node --check src/progress.js && node --check src/notify.js && node --check src/sound.js && node --check src/speech.js && node --check src/update.js && node --check src/examprofile.js && node --check src/tutor.js && node --check src/ocr.js && node --check src/code.js && node --check src/coderun.js && node --check src/editor.js && node --check src/sync.js && node --check src/cloud.js && node --check electron/main.cjs && node --check electron/preload.cjs && node --check scripts/native-assets.mjs && node --check public/compat.js && node --check src/ownerpack.js",
+    "check": "node scripts/check-syntax.mjs",
     "desktop": "npm run build && electron .",
     "package:win": "npm run build:web && electron-builder --win nsis zip --x64 --config electron-builder.public.json --publish never",
     "android:sync": "npm run build && npx cap add android 2>/dev/null; node scripts/native-assets.mjs android && npx cap sync android",
@@ -27,7 +27,8 @@
     "check:source": "node scripts/public-source.mjs /tmp/ka-public && node scripts/check-public.mjs /tmp/ka-public",
     "owner-pack": "node owner/scripts/build-pack.mjs",
     "test:owner": "node --test owner/tests/*.test.js",
-    "lint": "eslint src electron scripts proxy tests"
+    "lint": "eslint src electron scripts proxy tests",
+    "test:visual": "node scripts/glass-visual.mjs"
   },
   "dependencies": {
     "@capacitor-community/file-opener": "^7.0.1",
@@ -36,6 +37,7 @@
     "@capacitor/core": "^7.0.0",
     "@capacitor/filesystem": "^7.1.9",
     "@capacitor/ios": "^7.6.9",
+    "@capacitor/keyboard": "^7.0.6",
     "@capacitor/local-notifications": "^7.0.7",
     "@capacitor/share": "^7.0.4",
     "@capacitor/status-bar": "^7.0.6",
@@ -61,6 +63,7 @@
     "mammoth": "^1.9.0",
     "mermaid": "^11.17.2",
     "pdfjs-dist": "^4.10.38",
+    "perfect-freehand": "^1.2.3",
     "pyodide": "^0.26.4",
     "tesseract.js": "^5.1.1"
   },

@@ -28,7 +28,7 @@ const CSP = [
   "img-src 'self' data: blob: https://upload.wikimedia.org https://*.googleusercontent.com",
   "font-src 'self' data:",
   "worker-src 'self' blob:",
-  "connect-src 'self' https://*.workers.dev https://api.openai.com https://generativelanguage.googleapis.com https://api.groq.com https://www.googleapis.com https://commons.wikimedia.org https://api.github.com https://script.google.com https://script.googleusercontent.com https://docs.google.com",
+  "connect-src 'self' https://*.workers.dev https://api.openai.com https://generativelanguage.googleapis.com https://api.groq.com https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com https://vanshbahamanwa021430-byte.github.io https://commons.wikimedia.org https://api.github.com https://script.google.com https://script.googleusercontent.com https://docs.google.com",
   "object-src 'none'", "base-uri 'none'", "form-action 'none'"
 ].join('; ');
 
@@ -107,8 +107,10 @@ if (!app.requestSingleInstanceLock()) {
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, preload: path.join(__dirname, 'preload.cjs') }
     });
     win.once('ready-to-show', () => win.show());
-    // Only the "Message on WhatsApp" link may leave the app; it opens in the default browser or WhatsApp.
-    const external = url => /^https:\/\/(wa\.me|api\.whatsapp\.com)\//.test(url);
+    // Allow WhatsApp, GitHub problem reports, and developer email links to open outside the app.
+    const external = url => /^https:\/\/(wa\.me|api\.whatsapp\.com)\//.test(url)
+      || /^https:\/\/github\.com\/vanshbahamanwa021430-byte\/Prvlar\/issues\/new(?:[?#]|$)/.test(url)
+      || /^mailto:vanshbahamanwa021430@gmail\.com(?:\?|$)/i.test(url);
     win.webContents.setWindowOpenHandler(({ url }) => {
       // Spotify login opens in an app window (same session/cookies as the Spotify embed), everything else in the browser.
       if (/^https:\/\/accounts\.spotify\.com\//.test(url)) return { action: 'allow', overrideBrowserWindowOptions: { width: 480, height: 720, autoHideMenuBar: true } };
