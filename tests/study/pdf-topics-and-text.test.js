@@ -120,7 +120,7 @@ test('cropPdfRegions loads PDF once per batch, reuses pages, and records null fo
 
 test('hydrateTopicFigures uses batched cropPdfRegions and caches null/failed results in figCache', async () => {
   const { readRepoFile } = await import('../helpers/sources.js');
-  const mainSrc = readRepoFile('src/main.js');
+  const mainSrc = readRepoFile('src/ui/views/study.js');
   assert.match(mainSrc, /cropPdfRegions\s*\(/);
   assert.match(mainSrc, /figCache\.has\(key\)/);
   assert.match(mainSrc, /cacheTopicFig\(key,\s*null\)/);

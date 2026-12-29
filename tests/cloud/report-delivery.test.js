@@ -233,7 +233,7 @@ test('Code.gs cleanContact_ neutralizes leading spreadsheet formula prefixes', (
 });
 
 test('rpSend only treats repWasSent(entry.id) as sent and keeps the form when refused with res.left === 0', () => {
-  const mainJs = readRepoFile('src/main.js');
+  const mainJs = readRepoFile('src/ui/actions.js');
   const start = mainJs.indexOf('async rpSend() {');
   assert.ok(start > 0);
   const body = mainJs.slice(start, mainJs.indexOf('\n  rpIssue()', start));

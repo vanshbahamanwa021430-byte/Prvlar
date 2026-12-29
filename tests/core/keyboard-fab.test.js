@@ -124,8 +124,8 @@ test('CSS lifts .sm-fab upward out of the writing area when .kb-open is active a
 });
 
 test('smFabHTML hides .sm-fab when state.smEv sheet is open', () => {
-  const main = readRepoFile('src/main.js');
-  const fnStart = main.indexOf('function smFabHTML()');
+  const main = readRepoFile('src/ui/shell.js');
+  const fnStart = main.indexOf('export function smFabHTML()');
   assert.ok(fnStart >= 0);
   const body = main.slice(fnStart, fnStart + 450);
   assert.match(body, /const fab = .*hide \|\| e.*\? '' :/);

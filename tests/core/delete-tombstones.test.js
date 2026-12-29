@@ -132,11 +132,11 @@ test('syncBlobs prunes remote blob-pdf:<id>.json when docTombs[id] exists and sk
 });
 
 test('setStructure does not resurrect a deleted document and deleteDoc calls deleteDocumentData', async () => {
-  const mainSrc = readRepoFile('src/main.js');
-  const start = mainSrc.indexOf('async function setStructure(');
-  const end = mainSrc.indexOf('\nasync function refresh(');
-  assert.ok(start > 0 && end > start, 'setStructure found in src/main.js');
-  const fnSrc = mainSrc.slice(start, end).trim();
+  const mainSrc = readRepoFile('src/ui/views/study.js');
+  const start = mainSrc.indexOf('export async function setStructure(');
+  const end = mainSrc.indexOf('\nexport async function deleteDoc(');
+  assert.ok(start > 0 && end > start, 'setStructure found in src/ui/views/study.js');
+  const fnSrc = mainSrc.slice(start, end).replace(/^export /, '').trim();
   const state = { notes: {}, visited: {}, explain: {}, asks: {}, docs: [] };
   const setStructure = new Function('db', 'saveDocument', 'matchSections', 'state', 'persistNotes', 'writeJSON', `return (${fnSrc});`)(
     db, saveDocument, matchSections, state, () => {}, () => {}

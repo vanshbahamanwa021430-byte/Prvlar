@@ -92,6 +92,18 @@
 
 /* ---------- Lumina Orb & in-app UI guidance overlay ---------- */
 .sm-orb { display: block; color: var(--blue); overflow: visible; }
+.sm-fab .sm-orb { color: #fff; }
+.sm-guide-launch { margin-top: 12px; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.sm-guide-launch-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.sm-guide-launch-head b { font: 700 13px/1.2 var(--f); color: var(--ink); display: inline-flex; align-items: center; gap: 6px; }
+.sm-guide-launch-row { display: flex; gap: 8px; align-items: center; }
+.sm-guide-launch-row .input { flex: 1 1 auto; min-width: 0; }
+.crisis-card { border: 1px solid var(--blue-line); background: var(--blue-wash); border-radius: var(--r-md); padding: 14px; margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.crisis-card h3 { margin: 0; font: 700 15px/1.3 var(--f); color: var(--ink); display: flex; align-items: center; gap: 7px; }
+.crisis-card p { margin: 0; font: 500 13.5px/1.45 var(--f); color: var(--ink-1); }
+.crisis-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.crisis-list li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); font-size: 13px; }
+.crisis-list a { color: var(--blue); font-weight: 700; text-decoration: none; }
 .sm-orb .sm-orb-spark { transform-origin: 24px 9px; }
 .sm-orb.is-idle .sm-orb-body, .sm-orb.is-idle .sm-orb-aura { animation: smOrbFloat 3.2s ease-in-out infinite; }
 .sm-orb.is-thinking .sm-orb-aura { animation: smOrbPulse 1.4s ease-in-out infinite; }

@@ -348,3 +348,28 @@
   max-height: 140px;
   overflow-y: auto;
 }
+
+.notes-create-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.note-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.note-card-acts { display: inline-flex; gap: 4px; flex-shrink: 0; }
+.note-card-badges { display: flex; flex-wrap: wrap; gap: 5px; }
+.note-card.is-pinned { border-color: var(--blue-line); background: var(--surface); }
+.note-editor-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; }
+.note-editor-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.note-editor-meta .select { width: auto; min-width: 150px; }
+.note-block-wrap { display: flex; flex-direction: column; gap: 6px; }
+.note-block-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.note-block-acts { display: inline-flex; gap: 4px; }
+.note-insert-bar { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.hw-ocr-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; background: var(--surface-2); border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-3); }
+.hw-widths { display: inline-flex; gap: 3px; align-items: center; }
+.hw-colors { display: inline-flex; gap: 5px; align-items: center; }
+.scan-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.scan-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.scan-thumb-btn { border: 0; padding: 0; background: transparent; cursor: pointer; display: block; flex: 0 0 auto; }
+.scan-thumb-wrap { display: flex; flex-direction: column; gap: 4px; align-items: center; font-size: 11px; color: var(--ink-3); }
+.scan-thumb-placeholder { width: 120px; height: 156px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); display: flex; align-items: center; justify-content: center; color: var(--ink-3); font-size: 11px; }
+.scan-cam-video { width: 100%; max-height: 52vh; border-radius: var(--r-md); background: #0f172a; display: block; }
+.scan-text-pre { white-space: pre-wrap; max-height: 55vh; overflow-y: auto; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 12px; font-size: 13px; line-height: 1.5; color: var(--ink-1); }
+.notes-empty-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 6px; }
+
