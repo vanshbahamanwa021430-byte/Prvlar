@@ -3,7 +3,7 @@ import NOTICES from '../THIRD_PARTY_NOTICES.md?raw';
 import { GROUPS, TAB_OF as NAV_TAB, ALL_VIEWS } from './core/nav.js';
 import './fonts.css';
 import './style.css';
-import { parseFile, outline, contextInfo, pdfText, renderPdfPage, cropPdfRegion, formatSectionHTML } from './study/documents.js';
+import { parseFile, outline, contextInfo, pdfText, renderPdfPage, cropPdfRegions, formatSectionHTML } from './study/documents.js';
 import { matchFigure } from './study/figures.js';
 import { splitBlocks, extractMath, sanitizeSvg, mathHTML, cachedDiagram, hydrateDiagrams, ready as visualsReady, preload as preloadVisuals, findCommonsImages } from './study/visuals.js';
 import { onOcrProgress, cancelOcr, ocrImage } from './study/ocr.js';
@@ -822,15 +822,30 @@ function topicFigsHTML(doc, node) {
     const label = f.full ? `Figure · page ${f.page}` : `Figure ${idx + 1} · page ${f.page}`;
     const media = cached
       ? `<button class="zoomable" data-zoom="${esc(cached)}" aria-label="Zoom ${esc(label)}"><img src="${esc(cached)}" alt="${esc(label)}" loading="lazy"></button>`
-      : `<div class="topic-fig-slot" data-figkey="${esc(key)}" data-figdoc="${esc(doc.id)}" data-figp="${f.page}" data-figlabel="${esc(label)}"${f.full ? '' : ` data-y0="${f.y0 ?? 0}" data-y1="${f.y1 ?? ''}"`}><span class="spin"></span><span>Loading figure…</span></div>`;
+      : figCache.has(key)
+        ? `<div class="topic-fig-slot is-fallback"><span>Tap “View full page” below to inspect.</span></div>`
+        : `<div class="topic-fig-slot" data-figkey="${esc(key)}" data-figdoc="${esc(doc.id)}" data-figp="${f.page}" data-figlabel="${esc(label)}"${f.full ? '' : ` data-y0="${f.y0 ?? 0}" data-y1="${f.y1 ?? ''}"`}><span class="spin"></span><span>Loading figure…</span></div>`;
     return `<figure class="topic-fig">${media}<figcaption><span>${esc(label)}</span><button class="link-btn" data-figpage="${esc(doc.id)}:${f.page}">View full page ${f.page}</button></figcaption></figure>`;
   }).join('')}</div>`;
+}
+function applyTopicFigSlot(slot, url, msg = 'Tap “View full page” below to inspect.') {
+  if (!slot?.isConnected) return;
+  if (url) {
+    const label = slot.dataset.figlabel || `Figure · page ${slot.dataset.figp || ''}`;
+    slot.outerHTML = `<button class="zoomable" data-zoom="${esc(url)}" aria-label="Zoom ${esc(label)}"><img src="${esc(url)}" alt="${esc(label)}" loading="lazy"></button>`;
+  } else {
+    slot.removeAttribute('data-figkey');
+    slot.classList.add('is-fallback');
+    slot.innerHTML = `<span>${esc(msg)}</span>`;
+  }
 }
 async function hydrateTopicFigures(root) {
   const slots = [...root.querySelectorAll('.topic-fig-slot[data-figkey]:not([data-loading])')];
   if (!slots.length) return;
   const byDoc = new Map();
   for (const s of slots) {
+    const key = s.dataset.figkey;
+    if (figCache.has(key)) { applyTopicFigSlot(s, figCache.get(key)); continue; }
     s.dataset.loading = '1';
     const id = s.dataset.figdoc;
     if (!byDoc.has(id)) byDoc.set(id, []);
@@ -840,22 +855,31 @@ async function hydrateTopicFigures(root) {
     let bytes = null;
     try { bytes = await getBlob('pdf:' + docId); } catch { /* ignore */ }
     if (!bytes) {
-      for (const s of docSlots) if (s.isConnected) s.innerHTML = '<span>Original PDF not stored on this device.</span>';
+      for (const s of docSlots) { cacheTopicFig(s.dataset.figkey, null); applyTopicFigSlot(s, null, 'Original PDF not stored on this device.'); }
       continue;
     }
+    const slotByKey = new Map();
+    const regions = [];
     for (const s of docSlots) {
-      const key = s.dataset.figkey, p = Number(s.dataset.figp), label = s.dataset.figlabel || `Figure · page ${p}`;
+      const key = s.dataset.figkey;
+      if (!slotByKey.has(key)) slotByKey.set(key, []);
+      slotByKey.get(key).push(s);
+      if (slotByKey.get(key).length > 1) continue;
+      const p = Number(s.dataset.figp);
       const hasBand = s.dataset.y0 !== undefined && s.dataset.y1 !== undefined && s.dataset.y1 !== '';
-      const y0 = hasBand ? Number(s.dataset.y0) : 0;
-      const y1 = hasBand ? Number(s.dataset.y1) : undefined;
-      try {
-        const url = figCache.get(key) || await cropPdfRegion(bytes, p, y0, y1, hasBand ? 1.8 : 1.4);
-        if (url) {
-          cacheTopicFig(key, url);
-          if (s.isConnected) s.outerHTML = `<button class="zoomable" data-zoom="${esc(url)}" aria-label="Zoom ${esc(label)}"><img src="${esc(url)}" alt="${esc(label)}" loading="lazy"></button>`;
-        } else if (s.isConnected) s.innerHTML = '<span>Tap “View full page” below to inspect.</span>';
-      } catch {
-        if (s.isConnected) s.innerHTML = '<span>Tap “View full page” below to inspect.</span>';
+      regions.push({ key, page: p, y0: hasBand ? Number(s.dataset.y0) : 0, y1: hasBand ? Number(s.dataset.y1) : undefined, scale: hasBand ? 1.8 : 1.4 });
+    }
+    try {
+      await cropPdfRegions(bytes, regions, {
+        onResult: (key, url) => {
+          cacheTopicFig(key, url || null);
+          for (const s of slotByKey.get(key) || []) applyTopicFigSlot(s, url);
+        }
+      });
+    } catch {
+      for (const [key, list] of slotByKey.entries()) {
+        if (!figCache.has(key)) cacheTopicFig(key, null);
+        for (const s of list) applyTopicFigSlot(s, figCache.get(key));
       }
     }
   }

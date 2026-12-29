@@ -99,14 +99,38 @@ export async function cropPage(page, y0, y1, scale = 2) {
   await page.render({ canvasContext: ctx, viewport: vp, transform: [1, 0, 0, 1, 0, -top] }).promise;
   const url = c.toDataURL('image/jpeg', 0.78); c.width = c.height = 0; return url;
 }
+// Renders one or more vertical bands (or full pages) of a stored PDF with a single pdf.js document load.
+// regions: [{ key?, page, y0?, y1?, scale? }]. Returns Map<key, dataUrl | null>.
+export async function cropPdfRegions(bytes, regions, { scale = 1.6, onResult = null, loadPdf = null, renderRegion = cropPage } = {}) {
+  const out = new Map();
+  if (!Array.isArray(regions) || !regions.length) return out;
+  const pdf = loadPdf
+    ? await loadPdf(bytes)
+    : await (await loadPdfjs()).getDocument({ data: bytes.slice ? bytes.slice(0) : bytes, disableFontFace: true, isEvalSupported: false }).promise;
+  const pageCache = new Map();
+  try {
+    for (let i = 0; i < regions.length; i++) {
+      const r = regions[i], key = r.key ?? i;
+      let url = null;
+      try {
+        let page = pageCache.get(r.page);
+        if (!page) { page = await pdf.getPage(r.page); pageCache.set(r.page, page); }
+        const vp = page.getViewport({ scale: 1 });
+        url = await renderRegion(page, r.y0 ?? 0, r.y1 ?? vp.height, r.scale ?? scale);
+      } catch { url = null; }
+      const val = url || null;
+      out.set(key, val);
+      if (onResult) onResult(key, val);
+    }
+  } finally {
+    await pdf.destroy();
+  }
+  return out;
+}
 // Renders a vertical band (or full page) of a stored PDF as a JPEG data URL.
 export async function cropPdfRegion(bytes, pageNum, y0, y1, scale = 1.6) {
-  const pdfjs = await loadPdfjs();
-  const pdf = await pdfjs.getDocument({ data: bytes.slice ? bytes.slice(0) : bytes, disableFontFace: true, isEvalSupported: false }).promise;
-  try {
-    const page = await pdf.getPage(pageNum), vp = page.getViewport({ scale: 1 });
-    return await cropPage(page, y0 ?? 0, y1 ?? vp.height, scale);
-  } finally { await pdf.destroy(); }
+  const res = await cropPdfRegions(bytes, [{ key: 0, page: pageNum, y0, y1, scale }]);
+  return res.get(0) ?? null;
 }
 const defaultEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TABLE_SEP_RE = /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)+\|?\s*$/;

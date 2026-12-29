@@ -248,6 +248,7 @@
 .topic-fig img { width: 100%; height: auto; border-radius: 8px; display: block; background: #fff; }
 .topic-fig figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 12.5px; color: var(--ink-2); }
 .topic-fig-slot { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 120px; border-radius: 8px; background: var(--surface-2); color: var(--ink-3); font-size: 13px; }
+.topic-fig-slot.is-fallback { min-height: 52px; padding: 10px 12px; }
 .simple { display: flex; gap: 12px; align-items: flex-start; margin: 22px 0 0; padding: 16px; border-radius: var(--r-md); background: var(--blue-wash); }
 .simple-icon { display: flex; align-items: center; justify-content: center; flex: none; width: 30px; height: 30px; border-radius: 9px; background: var(--amber); color: #fff; }
 .simple h3 { margin: 3px 0 6px; font: 700 15.5px/1.3 var(--f); color: var(--blue-ink); }

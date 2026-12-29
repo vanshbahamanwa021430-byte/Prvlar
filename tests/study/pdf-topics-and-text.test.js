@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanPdfText, isGarbledText, layoutText, layoutLines, pdfHeadingSections } from '../../src/study/pdflayout.js';
-import { formatSectionHTML } from '../../src/study/documents.js';
+import { formatSectionHTML, cropPdfRegions } from '../../src/study/documents.js';
 import { needsOcr } from '../../src/study/ocr.js';
 import { outline } from '../../src/study/structure.js';
 import { buildBlocks, applyOutline } from '../../src/ai/aimap.js';
@@ -75,4 +75,53 @@ test('pdfHeadingSections -> aimap -> outline preserves multi-page spans and maps
   const shearNode = nodes.find(n => n.title === 'Shear');
   assert.equal(shearNode.figures.length, 2);
   assert.deepEqual(shearNode.pages, [1, 2]);
+});
+
+test('cropPdfRegions loads PDF once per batch, reuses pages, and records null for failed regions', async () => {
+  let loadCalls = 0, destroyCalls = 0;
+  const pageCalls = [];
+  const fakePdf = {
+    async getPage(n) { pageCalls.push(n); return { n, getViewport: () => ({ height: 800 }) }; },
+    async destroy() { destroyCalls++; }
+  };
+  const streamed = [];
+  const res = await cropPdfRegions(
+    new Uint8Array([1, 2, 3]),
+    [
+      { key: 'a', page: 1, y0: 10, y1: 120, scale: 1.8 },
+      { key: 'b', page: 1, y0: 200, y1: 350, scale: 1.8 },
+      { key: 'c', page: 2, y0: 50, y1: 200, scale: 1.8 },
+      { key: 'd', page: 2, y0: 300, y1: 420, scale: 1.8 }
+    ],
+    {
+      loadPdf: async () => { loadCalls++; return fakePdf; },
+      renderRegion: async (page, y0) => {
+        if (page.n === 1 && y0 === 200) throw new Error('crop boom');
+        if (page.n === 2 && y0 === 300) return null;
+        return `data:image/jpeg;base64,p${page.n}-${y0}`;
+      },
+      onResult: (k, v) => streamed.push([k, v])
+    }
+  );
+  assert.equal(loadCalls, 1);
+  assert.deepEqual(pageCalls, [1, 2]);
+  assert.equal(destroyCalls, 1);
+  assert.equal(res.get('a'), 'data:image/jpeg;base64,p1-10');
+  assert.equal(res.get('b'), null);
+  assert.equal(res.get('c'), 'data:image/jpeg;base64,p2-50');
+  assert.equal(res.get('d'), null);
+  assert.deepEqual(streamed, [
+    ['a', 'data:image/jpeg;base64,p1-10'],
+    ['b', null],
+    ['c', 'data:image/jpeg;base64,p2-50'],
+    ['d', null]
+  ]);
+});
+
+test('hydrateTopicFigures uses batched cropPdfRegions and caches null/failed results in figCache', async () => {
+  const { readRepoFile } = await import('../helpers/sources.js');
+  const mainSrc = readRepoFile('src/main.js');
+  assert.match(mainSrc, /cropPdfRegions\s*\(/);
+  assert.match(mainSrc, /figCache\.has\(key\)/);
+  assert.match(mainSrc, /cacheTopicFig\(key,\s*null\)/);
 });
