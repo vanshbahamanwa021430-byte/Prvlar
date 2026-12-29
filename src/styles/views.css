@@ -1,6 +1,6 @@
 /* ---------- home ---------- */
 .hero { text-align: center; padding: 0 0 8px; }
-.hero-art-wrap { max-width: 340px; margin: -6px auto 4px; }
+.hero-art-wrap { max-width: 340px; min-height: 200px; margin: -6px auto 4px; }
 .hero-art { display: block; width: 100%; height: auto; }
 .hero-art .hp1 { fill: var(--hp1); } .hero-art .hp2 { fill: var(--hp2); } .hero-art .hp3 { fill: var(--hp3); }
 .hero-title span { display: inline-block; }
@@ -51,7 +51,7 @@
 @media (min-width: 640px) {
   .hero-title { font-size: 40px; }
   .hero-sub { font-size: 17px; }
-  .hero-art-wrap { max-width: 420px; }
+  .hero-art-wrap { max-width: 420px; min-height: 240px; }
   .feature { font-size: 13px; }
 }
 @media (min-width: 960px) {

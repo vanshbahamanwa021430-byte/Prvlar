@@ -61,10 +61,10 @@
   .side-link.is-on { background: var(--blue-wash); color: var(--blue); font-weight: 600; }
   .side-link .nav-badge { position: static; margin-left: auto; }
   .storage-card { margin-top: auto; padding: 14px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); }
-  .storage-row { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--ink-3); }
+  .storage-row { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--ink-3); white-space: nowrap; }
   .storage-row span:first-child { color: var(--ink); font-weight: 600; }
   .storage-card .meter { margin-top: 10px; }
-  .topbar { position: -webkit-sticky; position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 12px; padding: 14px 32px; background: var(--glass); -webkit-backdrop-filter: saturate(1.6) blur(16px); backdrop-filter: saturate(1.6) blur(16px); }
+  .topbar { position: -webkit-sticky; position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 12px; min-height: 74px; padding: 14px 32px; background: var(--glass); -webkit-backdrop-filter: saturate(1.6) blur(16px); backdrop-filter: saturate(1.6) blur(16px); }
   .topbar .search { flex: 1 1 auto; max-width: 620px; }
   .topbar .icon-btn { margin-left: auto; }
   .main { padding: 10px 32px 56px; }

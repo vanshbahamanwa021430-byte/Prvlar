@@ -25,7 +25,7 @@ import {
   VERSION, LITE, VIEWS, ED, PUBLIC_TEAM, STK, state, runtime, ui,
   esc, plural, fmtDate, readJSON, writeJSON, aiAvailable, aiConfig, requireAi, aiName,
   deviceId, run, applyTheme, applyReading, applyUiSize, applyGlassBg, restoreDraft,
-  refresh, reloadAll, refreshOwner, render
+  preloadBootFonts, refresh, reloadAll, refreshOwner, render
 } from './ui/context.js';
 import { setupDrawerAndSwipe } from './ui/shell.js';
 import { paperFromText, labPapersForAI, labFigures, papersHTML, mergeRepeated, saveProfileAndUse, updateTimer } from './ui/views/test.js';
@@ -84,7 +84,7 @@ requestPersistence();
 discoverRuntimeConfig().then(c => {
   if (c?.freeProxy && setFreeProxy(c.freeProxy, c.freeToken)) {
     const v = readJSON('prvlar-ai', {});
-    if (!v.mode && !state.key.trim()) { state.ai = { mode: 'prvlar', url: '', model: '', vision: true }; render(); }
+    if (!v.mode && !state.key.trim() && state.ai.mode !== 'prvlar') { state.ai = { mode: 'prvlar', url: '', model: '', vision: true }; render(); }
   }
   if (reportsConfigured()) ui.repRetry?.().catch(() => {});
 }).catch(() => {});
@@ -170,14 +170,15 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 
 function appReady() { try { performance.mark('prvlar-ready'); } catch { /* old browsers */ } globalThis.__prvlarReady?.(); }
 
-refresh().then(async () => {
-  if (restoreDraft()) { state.view = 'test'; render(); }
+refresh({ deferRender: true }).then(async () => {
+  if (restoreDraft()) state.view = 'test';
   try { history.replaceState(null, '', '#' + state.view); } catch { /* file:// or sandboxed */ }
   Promise.allSettled([permission(), exactAlarm()]).then(([v, x]) => { state.notifPerm = v.value ?? 'denied'; state.exactPerm = x.value ?? 'unsupported'; if (state.view === 'planner') render(); });
   runtime.booted = true;
   ED.onBoot();
   rescheduleReminders().catch(() => {});
-  await Promise.race([Promise.all([ownerReady, document.fonts?.ready]), new Promise(r => setTimeout(r, 4000))]);
+  await Promise.race([Promise.all([preloadBootFonts(), ownerReady]), new Promise(r => setTimeout(r, 900))]);
+  render();
   appReady();
   if (!LITE) (globalThis.requestIdleCallback || (f => setTimeout(f, 1500)))(() => { import('./code/editor.js').catch(() => {}); import('pdfjs-dist/legacy/build/pdf.mjs').catch(() => {}); }, { timeout: 8000 });
 }).catch(e => { appReady(); state.error = e?.message || String(e); render(); });

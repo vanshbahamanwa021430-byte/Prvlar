@@ -39,7 +39,7 @@ export function markSVG({ size = 1024, tile = 'rounded', inset = 1, glyph = null
 export function heroArt() {
   const card = (x, y, w, h, rot, fill, lines) => `<g transform="rotate(${rot} ${x + w / 2} ${y + h / 2})" filter="url(#hsh)"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${fill}" stroke="#E3E9F6"/>${lines}</g>`;
   const bar = (x, y, w, c = '#C9D6EE') => `<rect x="${x}" y="${y}" width="${w}" height="5" rx="2.5" fill="${c}"/>`;
-  return `<svg class="hero-art" viewBox="0 0 360 250" role="img" aria-label="Documents turning into a study map" xmlns="http://www.w3.org/2000/svg">
+  return `<svg class="hero-art" width="360" height="250" viewBox="0 0 360 250" role="img" aria-label="Documents turning into a study map" xmlns="http://www.w3.org/2000/svg">
 <defs>
   <radialGradient id="hglow" cx="0.5" cy="0.55" r="0.5"><stop offset="0" stop-color="#9DB8FF" stop-opacity=".55"/><stop offset="1" stop-color="#9DB8FF" stop-opacity="0"/></radialGradient>
   <radialGradient id="hbrain" cx="0.4" cy="0.35" r="0.75"><stop offset="0" stop-color="#7FE0FF"/><stop offset=".55" stop-color="#3D8BFF"/><stop offset="1" stop-color="#5B5BF0"/></radialGradient>

@@ -4,9 +4,10 @@ import { readRepoFile, readAllUiJs } from '../helpers/sources.js';
 import { CRISIS_HELPLINES, crisisHelplineReply } from '../../src/ai/safety.js';
 
 function fnSlice(src, name) {
-  const start = src.indexOf(`function ${name}(`);
+  const norm = src.replace(/\r\n/g, '\n');
+  const start = norm.indexOf(`function ${name}(`);
   assert.ok(start >= 0, `Could not find function ${name}`);
-  const rest = src.slice(start);
+  const rest = norm.slice(start);
   const end = rest.indexOf('\n}\n');
   assert.ok(end > 0, `Could not find end of function ${name}`);
   return rest.slice(0, end + 2);

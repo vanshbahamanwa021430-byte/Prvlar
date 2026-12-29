@@ -478,10 +478,19 @@ export async function reloadStudyData() {
   applyGlassBg();
   state.learner = (await getSetting('learner-profile')) || emptyProfile();
 }
-export async function refresh() {
+export function preloadBootFonts(timeoutMs = 900) {
+  const fonts = globalThis.document?.fonts;
+  if (!fonts) return Promise.resolve();
+  const loads = typeof fonts.load === 'function'
+    ? ['400 16px Inter', '600 28px "Playfair Display"', '400 28px "Prvlar Script"'].map(f => fonts.load(f).catch(() => null))
+    : [];
+  const wait = fonts.ready ? [fonts.ready.catch(() => null)] : [];
+  return Promise.race([Promise.all([...loads, ...wait]), new Promise(r => setTimeout(r, timeoutMs))]).then(() => {});
+}
+export async function refresh({ deferRender = false } = {}) {
   [state.docs, state.attempts] = await Promise.all([getDocuments(), getAttempts(), reloadStudyData()]);
   if (!state.docs.some(d => d.id === state.doc)) { state.doc = state.docs[0]?.id || null; state.selected = 'root'; }
-  render();
+  if (!deferRender) render();
   updateStorage();
 }
 export async function reloadAll() {

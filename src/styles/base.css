@@ -1,7 +1,7 @@
 /* ---------- base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); }
-body { margin: 0; min-height: 100vh; color: var(--ink); font: 400 16px/1.5 var(--f); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; -webkit-tap-highlight-color: transparent; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); scrollbar-gutter: stable; }
+body { margin: 0; min-height: 100vh; color: var(--ink); font: 400 16px/1.5 var(--f); font-size-adjust: from-font; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; -webkit-tap-highlight-color: transparent; }
 body::before { content: ''; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; pointer-events: none; background: var(--blobs); }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }

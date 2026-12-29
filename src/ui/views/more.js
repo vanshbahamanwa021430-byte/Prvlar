@@ -236,7 +236,7 @@ ${androidInstallListHTML(VERSION)}</section>`;
 }
 
 function updateCardHTML() {
-  if (!UPDATE_REPO || platform() !== 'android') return `<section class="card"><h2 class="h2">Updates</h2><p class="muted">Prvlar ${esc(VERSION)}. ${isNative() && platform() === 'android' ? 'Updates arrive through the store where you installed the app.' : isNative() ? 'Updates arrive through the App Store.' : 'The website updates itself: reload to get the newest version.'}</p>${comingNextHTML()}</section>`;
+  if (!UPDATE_REPO || platform() !== 'android') return `<section class="card"><h2 class="h2">Updates</h2><p class="muted">Prvlar ${esc(VERSION)}. ${isNative() && platform() === 'android' ? 'Updates arrive through the store where you installed the app.' : isNative() ? 'Updates arrive through the App Store.' : 'The website updates itself: reload to get the newest version.'}</p>${!isNative() ? `<div class="row"><a class="btn primary" href="./download/">${icon('download', 18)}Download Android &amp; Windows app</a></div>` : ''}${comingNextHTML()}</section>`;
   const u = state.update, p = updPrefs(), r = u.release;
   const status = u.busy === 'check' ? '<span class="spin"></span>Checking…' : u.busy === 'download' ? `<span class="spin"></span>Downloading ${u.progress ? u.progress + '%' : '…'}`
     : u.error ? `${icon('alert', 16)}${esc(u.error)}` : u.status === 'current' ? `${icon('checkCircle', 16)}You have the latest version${r ? ` (${esc(r.version)})` : ''}.`
