@@ -90,3 +90,39 @@
 .meter > span { display: block; height: 100%; border-radius: 3px; background: var(--blue); background: linear-gradient(90deg, #4D8DFF, #2F6BFF); transition: width .4s ease; }
 .progress-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
 
+/* ---------- Lumina Orb & in-app UI guidance overlay ---------- */
+.sm-orb { display: block; color: var(--blue); overflow: visible; }
+.sm-orb .sm-orb-spark { transform-origin: 24px 9px; }
+.sm-orb.is-idle .sm-orb-body, .sm-orb.is-idle .sm-orb-aura { animation: smOrbFloat 3.2s ease-in-out infinite; }
+.sm-orb.is-thinking .sm-orb-aura { animation: smOrbPulse 1.4s ease-in-out infinite; }
+.sm-orb.is-thinking .sm-orb-dots circle { animation: smOrbDot 1.2s ease-in-out infinite; }
+.sm-orb.is-thinking .sm-orb-dots circle:nth-child(2) { animation-delay: .18s; }
+.sm-orb.is-thinking .sm-orb-dots circle:nth-child(3) { animation-delay: .36s; }
+.sm-orb.is-pointing .sm-orb-spark { animation: smOrbSpark 1.1s ease-in-out infinite; }
+.sm-orb.is-pointing .sm-orb-pointer { animation: smOrbPulse 1.1s ease-in-out infinite; }
+.sm-orb.is-done .sm-orb-aura { fill: rgba(34, 176, 125, .24); }
+@keyframes smOrbFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.8px); } }
+@keyframes smOrbPulse { 0%, 100% { opacity: .65; } 50% { opacity: 1; } }
+@keyframes smOrbSpark { 0%, 100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(1.16) rotate(10deg); } }
+@keyframes smOrbDot { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
+
+.sm-guide-layer { position: fixed; z-index: 220; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; }
+.sm-spotlight { position: fixed; border-radius: var(--r-md); border: 2px solid var(--blue); box-shadow: 0 0 0 4px rgba(47, 107, 255, .24), 0 0 0 9999px rgba(10, 20, 48, .28); pointer-events: none; animation: smSpotPulse 1.6s ease-in-out infinite; }
+@keyframes smSpotPulse { 0%, 100% { box-shadow: 0 0 0 3px rgba(47, 107, 255, .26), 0 0 0 9999px rgba(10, 20, 48, .26); } 50% { box-shadow: 0 0 0 7px rgba(47, 107, 255, .14), 0 0 0 9999px rgba(10, 20, 48, .26); } }
+.sm-guide-orb { position: fixed; top: 0; left: 0; width: 44px; height: 44px; pointer-events: none; transition: transform .32s cubic-bezier(.22, 1, .36, 1); filter: drop-shadow(0 8px 16px rgba(15, 26, 61, .32)); }
+.sm-guide-bubble { position: fixed; top: 0; left: 0; padding: 12px; border-radius: var(--r-md); background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow-lg); pointer-events: auto; transition: transform .28s cubic-bezier(.22, 1, .36, 1); }
+.sm-guide-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.sm-guide-step { font: 700 11.5px/1.2 var(--f); color: var(--ink-2); margin-right: auto; white-space: nowrap; }
+.sm-guide-modes { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); }
+.sm-guide-mode { padding: 4px 8px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font: 600 11px/1.1 var(--f); cursor: pointer; }
+.sm-guide-mode.is-on { background: var(--blue); color: #fff; }
+.sm-guide-stop { padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--red-ink); font: 600 11.5px/1.1 var(--f); cursor: pointer; }
+.sm-guide-text { margin: 0; font: 500 13.5px/1.4 var(--f); color: var(--ink-1); overflow-wrap: anywhere; }
+.sm-guide-err { margin: 8px 0 0; font: 500 12.5px/1.35 var(--f); color: var(--red-ink); }
+.sm-guide-hitl { margin-top: 10px; padding: 10px; border-radius: var(--r-sm); background: var(--amber-wash); border: 1px solid var(--amber); }
+.sm-guide-hitl p { margin: 0 0 8px; font: 600 13px/1.35 var(--f); color: var(--ink); overflow-wrap: anywhere; }
+.sm-guide-actions { display: flex; align-items: center; gap: 8px; }
+@media (prefers-reduced-motion: reduce) {
+  .sm-orb.is-idle .sm-orb-body, .sm-orb.is-idle .sm-orb-aura, .sm-orb.is-thinking .sm-orb-aura, .sm-orb.is-thinking .sm-orb-dots circle, .sm-orb.is-pointing .sm-orb-spark, .sm-orb.is-pointing .sm-orb-pointer, .sm-spotlight { animation: none; }
+  .sm-guide-orb, .sm-guide-bubble { transition: none; }
+}
