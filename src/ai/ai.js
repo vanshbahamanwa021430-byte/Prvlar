@@ -94,10 +94,11 @@ export async function discoverRuntimeConfig({
 export async function proxyAction(action, device, data = {}, { timeout = 20000, withToken = false, fetchImpl = fetch } = {}) {
   const endpoint = REPORT_ENDPOINT || FREE.url;
   if (!endpoint || !/^https:\/\//.test(endpoint)) return { status: 0, body: { error: { message: 'Reports server not configured.' } } };
+  const token = endpoint === FREE.url ? FREE.token : '';
   const idToken = withToken ? await Promise.race([idTokenSource().catch(() => ''), new Promise(r => setTimeout(() => r(''), 5000))]) : '';
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), timeout);
   try {
-    const r = await fetchImpl(endpoint, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: FREE.token, eligible: !!eligibleSource(), device, data, ...(idToken ? { idToken } : {}) }), signal: ctl.signal, redirect: 'follow' });
+    const r = await fetchImpl(endpoint, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token, eligible: !!eligibleSource(), device, data, ...(idToken ? { idToken } : {}) }), signal: ctl.signal, redirect: 'follow' });
     const j = await r.json().catch(() => ({ status: 502, body: {} }));
     return { status: Number(j.status) || 502, body: j.body ?? {} };
   } catch (e) { return { status: 0, body: { error: { message: String(e?.message || e) } } }; } finally { clearTimeout(t); }

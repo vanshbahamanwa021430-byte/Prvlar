@@ -135,7 +135,8 @@ function report_(req, p) {
 }
 var PROB_KINDS = { user: 1, auto: 1, crash: 1 };
 function cleanContact_(t) {
-  return String(t == null ? '' : t).replace(/[\u0000-\u001f]/g, '').slice(0, 120);
+  var s = String(t == null ? '' : t).replace(/[\u0000-\u001f]/g, '').trim().slice(0, 120);
+  return /^[=+\-@]/.test(s) ? "'" + s.slice(0, 119) : s;
 }
 function problemReport_(req, p) {
   var d = req.data || {};

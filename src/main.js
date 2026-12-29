@@ -2791,10 +2791,13 @@ const actions = {
     state.reportSentTone = 'ok';
     state.reportSent = 'Sending your report…'; render();
     const res = await repRetry().catch(() => ({ sent: 0, left: 1 }));
-    if (!res.left || repWasSent(entry.id)) {
+    if (repWasSent(entry.id)) {
       state.reportSentTone = 'ok';
       state.reportSent = 'Thanks! Your report was sent to the developer.';
       state.reportForm = { text: '', diag: true, shot: '' };
+    } else if (!res.left) {
+      state.reportSentTone = 'warn';
+      state.reportSent = 'Could not deliver this report automatically. Your text was kept — tap “Email developer”, “Open GitHub issue”, or “Copy report” to send it.';
     } else if (!reportsConfigured()) {
       state.reportSentTone = 'warn';
       state.reportSent = 'Report saved on this device (direct delivery is not active yet). Tap “Email developer” or “Open GitHub issue” to send it right now.';
