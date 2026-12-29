@@ -67,8 +67,8 @@ const REDACT_PATTERNS = [
   [/\bBearer\s+[A-Za-z0-9._~+/=-]{12,}/gi, 'Bearer [redacted]'],
   // JWTs
   [/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[redacted-jwt]'],
-  // Local filesystem paths
-  [/\/(?:workspace|home)\/[^\s"'`<>)}\]]*/g, '[redacted-path]'],
+  // Local filesystem paths (anchored to start/delimiter so http(s)://.../home/... URLs stay intact; no lookbehind for Safari 13)
+  [/(^|[\s"'`([{:])\/(?:workspace|home)\/[^\s"'`<>)}\]]*/g, '$1[redacted-path]'],
   // Internal system prompt tags and delimited blocks
   [/<(?:system_prompt|system_instructions|internal_policy|developer_prompt)\b[^>]*>[\s\S]*?<\/(?:system_prompt|system_instructions|internal_policy|developer_prompt)>/gi, '[redacted]'],
   [/<\/?(?:system_prompt|system_instructions|internal_policy|developer_prompt)\b[^>]*>/gi, '']
