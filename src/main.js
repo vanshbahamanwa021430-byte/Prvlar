@@ -3,7 +3,7 @@ import NOTICES from '../THIRD_PARTY_NOTICES.md?raw';
 import { GROUPS, TAB_OF as NAV_TAB, ALL_VIEWS } from './core/nav.js';
 import './fonts.css';
 import './style.css';
-import { parseFile, outline, contextInfo, pdfText, renderPdfPage } from './study/documents.js';
+import { parseFile, outline, contextInfo, pdfText, renderPdfPage, cropPdfRegion, formatSectionHTML } from './study/documents.js';
 import { matchFigure } from './study/figures.js';
 import { splitBlocks, extractMath, sanitizeSvg, mathHTML, cachedDiagram, hydrateDiagrams, ready as visualsReady, preload as preloadVisuals, findCommonsImages } from './study/visuals.js';
 import { onOcrProgress, cancelOcr, ocrImage } from './study/ocr.js';
@@ -407,6 +407,7 @@ function render() {
   const before = SCROLLERS.map(sel => { const el = document.querySelector(sel); return el ? { top: el.scrollTop, left: el.scrollLeft, end: el.scrollHeight - el.scrollTop - el.clientHeight < 40 } : null; });
   app.innerHTML = shellHTML() + onboardingHTML() + timeUpHTML();
   if (app.querySelector('[data-mmd]:not([data-done])')) hydrateDiagrams(app).catch(() => {});
+  if (app.querySelector('.topic-fig-slot[data-figkey]:not([data-loading])')) hydrateTopicFigures(app).catch(() => {});
   if (state.view === 'code') mountCodeEditor();
   placeMusic();
   recordRender(performance.now() - t0);
@@ -785,6 +786,81 @@ ${thread.length ? `<button class="link-btn" data-action="clearAsk">Clear this co
 </section>`;
 }
 
+const figCache = new Map();
+let sectionVisualsLoading = false;
+function cacheTopicFig(key, url) {
+  if (figCache.size >= 80) figCache.delete(figCache.keys().next().value);
+  figCache.set(key, url);
+}
+function pagesForNode(node) {
+  if (Array.isArray(node.pages) && node.pages.length) return node.pages;
+  if (node.page) return [node.page];
+  const m = String(node.source || '').match(/pp?\.\s*(\d+)(?:\s*[–-]\s*(\d+))?/i);
+  if (m) {
+    const lo = Number(m[1]), hi = Number(m[2] || m[1]);
+    return Array.from({ length: Math.min(8, Math.max(1, hi - lo + 1)) }, (_, k) => lo + k);
+  }
+  const p = pageOf(node.source);
+  return p ? [p] : [];
+}
+function topicFigsHTML(doc, node) {
+  let list = Array.isArray(node.figures) && node.figures.length ? node.figures : [];
+  if (!list.length && Array.isArray(doc.figPages) && doc.figPages.length) {
+    list = pagesForNode(node).filter(p => doc.figPages.includes(p)).map(p => ({ page: p, full: true }));
+  }
+  if (!list.length) return '';
+  const seen = new Set();
+  const uniq = list.filter(f => {
+    const k = `${f.page}:${f.full ? 'full' : `${f.y0 ?? 0}:${f.y1 ?? ''}`}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).slice(0, 8);
+  return `<div class="topic-figs" data-figdoc="${esc(doc.id)}">${uniq.map((f, idx) => {
+    const key = `${doc.id}:${f.page}:${f.full ? 'full' : `${f.y0 ?? 0}:${f.y1 ?? ''}`}`;
+    const cached = figCache.get(key);
+    const label = f.full ? `Figure · page ${f.page}` : `Figure ${idx + 1} · page ${f.page}`;
+    const media = cached
+      ? `<button class="zoomable" data-zoom="${esc(cached)}" aria-label="Zoom ${esc(label)}"><img src="${esc(cached)}" alt="${esc(label)}" loading="lazy"></button>`
+      : `<div class="topic-fig-slot" data-figkey="${esc(key)}" data-figdoc="${esc(doc.id)}" data-figp="${f.page}" data-figlabel="${esc(label)}"${f.full ? '' : ` data-y0="${f.y0 ?? 0}" data-y1="${f.y1 ?? ''}"`}><span class="spin"></span><span>Loading figure…</span></div>`;
+    return `<figure class="topic-fig">${media}<figcaption><span>${esc(label)}</span><button class="link-btn" data-figpage="${esc(doc.id)}:${f.page}">View full page ${f.page}</button></figcaption></figure>`;
+  }).join('')}</div>`;
+}
+async function hydrateTopicFigures(root) {
+  const slots = [...root.querySelectorAll('.topic-fig-slot[data-figkey]:not([data-loading])')];
+  if (!slots.length) return;
+  const byDoc = new Map();
+  for (const s of slots) {
+    s.dataset.loading = '1';
+    const id = s.dataset.figdoc;
+    if (!byDoc.has(id)) byDoc.set(id, []);
+    byDoc.get(id).push(s);
+  }
+  for (const [docId, docSlots] of byDoc.entries()) {
+    let bytes = null;
+    try { bytes = await getBlob('pdf:' + docId); } catch { /* ignore */ }
+    if (!bytes) {
+      for (const s of docSlots) if (s.isConnected) s.innerHTML = '<span>Original PDF not stored on this device.</span>';
+      continue;
+    }
+    for (const s of docSlots) {
+      const key = s.dataset.figkey, p = Number(s.dataset.figp), label = s.dataset.figlabel || `Figure · page ${p}`;
+      const hasBand = s.dataset.y0 !== undefined && s.dataset.y1 !== undefined && s.dataset.y1 !== '';
+      const y0 = hasBand ? Number(s.dataset.y0) : 0;
+      const y1 = hasBand ? Number(s.dataset.y1) : undefined;
+      try {
+        const url = figCache.get(key) || await cropPdfRegion(bytes, p, y0, y1, hasBand ? 1.8 : 1.4);
+        if (url) {
+          cacheTopicFig(key, url);
+          if (s.isConnected) s.outerHTML = `<button class="zoomable" data-zoom="${esc(url)}" aria-label="Zoom ${esc(label)}"><img src="${esc(url)}" alt="${esc(label)}" loading="lazy"></button>`;
+        } else if (s.isConnected) s.innerHTML = '<span>Tap “View full page” below to inspect.</span>';
+      } catch {
+        if (s.isConnected) s.innerHTML = '<span>Tap “View full page” below to inspect.</span>';
+      }
+    }
+  }
+}
+
 function viewSection(doc) {
   const nodes = outline(doc), byId = new Map(nodes.map(n => [n.id, n]));
   const node = byId.get(state.selected);
@@ -798,7 +874,13 @@ function viewSection(doc) {
     getSetting(k).then(v => { if (v) { state.explain[k] = v; if (state.view === 'section' && state.doc === doc.id && state.selected === node.id) render(); } }).catch(() => {});
   }
   const exp = state.explain[k], tab = state.sectionTab, wide = isWide();
-  const content = `<article class="content">${node.text ? `<div class="reading">${paras(reflow(withoutTitle(node.text, node.title)))}</div>` : '<p class="muted">This heading has no text of its own. Open one of its parts:</p>'}
+  const bodyText = node.text ? reflow(withoutTitle(node.text, node.title)) : '';
+  if (bodyText && !visualsReady() && !sectionVisualsLoading && /[$|]|\\\[|\\\(/.test(bodyText)) {
+    sectionVisualsLoading = true;
+    preloadVisuals().then(() => { sectionVisualsLoading = false; if (state.view === 'section' && state.doc === doc.id && state.selected === node.id) render(); }).catch(() => { sectionVisualsLoading = false; });
+  }
+  const figsHTML = topicFigsHTML(doc, node);
+  const content = `<article class="content">${node.text ? `<div class="reading">${formatSectionHTML(bodyText, { esc, mathHTML, visualsReady })}</div>` : (figsHTML ? '' : '<p class="muted">This heading has no text of its own. Open one of its parts:</p>')}${figsHTML}
 ${children.length ? `<ul class="results-list sub-list">${children.map(c => `<li><button class="result-row" data-node="${esc(c.id)}"><span class="result-title">${esc(c.title)}</span>${icon('chevR', 18)}</button></li>`).join('')}</ul>` : ''}
 ${node.text ? (exp ? `<aside class="simple">${'<span class="simple-icon">' + icon('bulb', 17) + '</span>'}<div><h3>In simple words</h3>${paras(exp)}</div></aside>`
       : `<aside class="simple is-empty"><span class="simple-icon">${icon('bulb', 17)}</span><div><h3>In simple words</h3><p>Get a plain-language explanation of this section.</p><button class="link-btn" data-stab="explain">Explain it for me</button></div></aside>`) : ''}

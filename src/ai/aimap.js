@@ -25,13 +25,17 @@ const leadOf = s => {
 function cut(sections, minChars, maxChars) {
   const blocks = [];
   sections.forEach((s, si) => {
-    const page = (String(s.ref || '').match(PAGED) || [])[0] || '';
+    const pagedMatch = String(s.ref || '').match(PAGED);
+    const page = pagedMatch ? pagedMatch[0] : '';
+    const pageNum = Number(s.page) || (pagedMatch ? Number(pagedMatch[2]) : 0);
+    const secPages = Array.isArray(s.pages) && s.pages.length ? s.pages : (pageNum ? [pageNum] : []);
+    const secFigures = Array.isArray(s.figures) ? s.figures : [];
     let cur = null, first = true;
     const flush = () => {
       if (cur && cur.text.trim()) { cur.text = cur.text.trim(); blocks.push(cur); first = false; }
       cur = null;
     };
-    const start = () => { cur = { section: si, page, lead: first ? leadOf(s) : '', text: '' }; };
+    const start = () => { cur = { section: si, page, pageNum, secPages, figures: first ? secFigures : [], lead: first ? leadOf(s) : '', text: '' }; };
     for (const raw of String(s.text || '').split('\n')) {
       const line = raw.trim();
       if (!line) { if (cur && cur.text.length >= minChars) flush(); else if (cur) cur.text += '\n'; continue; }
@@ -41,7 +45,7 @@ function cut(sections, minChars, maxChars) {
     }
     flush();
     // A heading with no text of its own still marks where a topic can start.
-    if (first && leadOf(s)) blocks.push({ section: si, page, lead: leadOf(s), text: '' });
+    if (first && (leadOf(s) || secFigures.length)) blocks.push({ section: si, page, pageNum, secPages, figures: secFigures, lead: leadOf(s), text: '' });
   });
   return blocks.map((b, i) => ({ ...b, n: i }));
 }
@@ -103,8 +107,8 @@ export function applyOutline(doc, blocks, reply) {
   let prev = 0;
   for (const o of items) { o.level = Math.max(1, Math.min(Number.isFinite(o.level) ? o.level : 1, 4, prev + 1)); prev = o.level; }
   items.forEach((o, i) => { o.blocks = blocks.slice(o.start, i + 1 < items.length ? items[i + 1].start : n); });
-  // A title with no text of its own is kept only as a heading over deeper items.
-  items = items.filter((o, i) => o.blocks.some(b => b.text) || (items[i + 1] && items[i + 1].level > o.level));
+  // A title with no text or figures of its own is kept only as a heading over deeper items.
+  items = items.filter((o, i) => o.blocks.some(b => b.text || b.figures?.length) || (items[i + 1] && items[i + 1].level > o.level));
   if (!items.length) throw Error('The AI outline was empty.');
   prev = 0;
   for (const o of items) { o.level = Math.min(o.level, prev + 1); prev = o.level; }
@@ -116,7 +120,21 @@ export function applyOutline(doc, blocks, reply) {
   const sections = items.map(o => {
     const text = o.blocks.map((b, i) => (i > 0 && b.lead ? b.lead + '\n' : '') + b.text).filter(Boolean).join('\n\n').trim();
     const w = where(o.blocks);
-    return { ref: unique(w ? `${o.title} (${w})` : o.title), title: o.title, level: o.level + (titled ? 1 : 0), text };
+    const seenFigs = new Set(), figures = [], pageSet = new Set();
+    for (const b of o.blocks) {
+      if (b.pageNum) pageSet.add(b.pageNum);
+      for (const p of b.secPages || []) if (p) pageSet.add(p);
+      for (const f of b.figures || []) {
+        const fk = `${f.page}:${f.y0}:${f.y1}`;
+        if (!seenFigs.has(fk)) { seenFigs.add(fk); figures.push(f); }
+        if (f.page) pageSet.add(f.page);
+      }
+    }
+    const pages = [...pageSet].sort((a, b) => a - b);
+    const out = { ref: unique(w ? `${o.title} (${w})` : o.title), title: o.title, level: o.level + (titled ? 1 : 0), text };
+    if (pages.length) { out.page = pages[0]; out.pages = pages; }
+    if (figures.length) out.figures = figures;
+    return out;
   });
   if (titled) sections.unshift({ ref: unique(docTitle), title: docTitle, level: 1, text: '' });
   return sections;

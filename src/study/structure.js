@@ -79,7 +79,11 @@ export function outline(doc) {
     while (stack.length > 1 && stack[stack.length - 1].level >= level) stack.pop();
     const parent = stack[stack.length - 1];
     const id = 's' + i, depth = parent.depth + 1;
-    nodes.push({ id, title: (s.title || firstLine(s.text) || s.ref).slice(0, 75), source: s.ref, text: s.text, parent: parent.id, depth });
+    const node = { id, title: (s.title || firstLine(s.text) || s.ref).slice(0, 75), source: s.ref, text: s.text, parent: parent.id, depth };
+    if (s.page) node.page = s.page;
+    if (Array.isArray(s.pages) && s.pages.length) node.pages = s.pages;
+    if (Array.isArray(s.figures)) node.figures = s.figures;
+    nodes.push(node);
     stack.push({ level, id, depth });
   });
   return nodes;
