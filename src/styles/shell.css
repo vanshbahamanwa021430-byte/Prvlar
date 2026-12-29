@@ -106,7 +106,7 @@
 @keyframes smOrbSpark { 0%, 100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(1.16) rotate(10deg); } }
 @keyframes smOrbDot { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
 
-.sm-guide-layer { position: fixed; z-index: 220; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; }
+.sm-guide-layer { position: fixed; z-index: 330; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; }
 .sm-spotlight { position: fixed; border-radius: var(--r-md); border: 2px solid var(--blue); box-shadow: 0 0 0 4px rgba(47, 107, 255, .24), 0 0 0 9999px rgba(10, 20, 48, .28); pointer-events: none; animation: smSpotPulse 1.6s ease-in-out infinite; }
 @keyframes smSpotPulse { 0%, 100% { box-shadow: 0 0 0 3px rgba(47, 107, 255, .26), 0 0 0 9999px rgba(10, 20, 48, .26); } 50% { box-shadow: 0 0 0 7px rgba(47, 107, 255, .14), 0 0 0 9999px rgba(10, 20, 48, .26); } }
 .sm-guide-orb { position: fixed; top: 0; left: 0; width: 44px; height: 44px; pointer-events: none; transition: transform .32s cubic-bezier(.22, 1, .36, 1); filter: drop-shadow(0 8px 16px rgba(15, 26, 61, .32)); }

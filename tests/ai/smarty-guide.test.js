@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { icon, iconPaths, smartyAvatarSVG } from '../../src/core/icons.js';
 import {
   GUIDE_ACTIONS,
@@ -268,4 +269,174 @@ test('createGuideController enforces HITL confirmation in auto mode, escapes HTM
     globalThis.fetch = origFetch;
     globalThis.window = origWin;
   }
+});
+
+test('guide mode onDomUpdated does not re-render when target_bounds are unchanged', async () => {
+  const origFetch = globalThis.fetch;
+  const origWin = globalThis.window;
+  globalThis.window = mockWin();
+
+  const btn = makeEl({
+    id: 'openBtn',
+    textContent: 'Open notes',
+    getBoundingClientRect: () => ({ left: 20, top: 100, right: 180, bottom: 144, width: 160, height: 44 })
+  });
+  const root = { querySelectorAll: () => [btn] };
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify({ instruction_text: 'Tap Open notes', target_id: 'openBtn', action: 'POINT', input_text: '' }) } }]
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+
+  let renders = 0;
+  const ctrl = createGuideController({
+    getRoot: () => root,
+    getView: () => 'home',
+    getAi: () => ({ server: { url: 'http://localhost:9999/v1', model: 'test' } }),
+    onRender: () => { renders += 1; }
+  });
+
+  try {
+    await ctrl.start('Open notes', 'guide');
+    const rendersAfterStart = renders;
+    ctrl.onDomUpdated();
+    await new Promise(r => setTimeout(r, 320));
+    assert.equal(renders, rendersAfterStart, 'unchanged target_bounds must not trigger onRender loop');
+    assert.equal(fetchCalls, 1, 'unchanged target must not re-query AI');
+  } finally {
+    ctrl.stop();
+    globalThis.fetch = origFetch;
+    globalThis.window = origWin;
+  }
+});
+
+test('full-root onRender does not self-trigger MutationObserver into burning auto steps', async () => {
+  const origFetch = globalThis.fetch;
+  const origWin = globalThis.window;
+
+  let lastObserver = null;
+  let takeRecordsCalls = 0;
+  const queuedMutations = [];
+  class FakeMutationObserver {
+    constructor(cb) { this.cb = cb; lastObserver = this; }
+    observe() {}
+    disconnect() { lastObserver = null; }
+    takeRecords() {
+      takeRecordsCalls += 1;
+      const out = queuedMutations.splice(0, queuedMutations.length);
+      return out;
+    }
+  }
+  const emitRootMutation = () => {
+    if (!lastObserver) return;
+    queuedMutations.push({ target: root });
+    lastObserver.cb([{ target: root }]);
+  };
+
+  const btn = makeEl({
+    id: 'infoBtn',
+    textContent: 'Info',
+    getBoundingClientRect: () => ({ left: 20, top: 100, right: 120, bottom: 144, width: 100, height: 44 })
+  });
+  const root = { nodeType: 1, querySelectorAll: () => [btn], closest: () => null };
+  globalThis.window = mockWin({ MutationObserver: FakeMutationObserver });
+
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify({ instruction_text: 'Look at Info', target_id: 'infoBtn', action: 'POINT', input_text: '' }) } }]
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+
+  const ctrl = createGuideController({
+    getRoot: () => root,
+    getView: () => 'home',
+    getAi: () => ({ server: { url: 'http://localhost:9999/v1', model: 'test' } }),
+    onRender: () => {
+      // Simulate full-root innerHTML re-render mutating root synchronously during notify().
+      emitRootMutation();
+    }
+  });
+
+  try {
+    await ctrl.start('Show info', 'auto');
+    // Also simulate a late asynchronous mutation delivery with unchanged DOM signature.
+    if (lastObserver) lastObserver.cb([{ target: root }]);
+    await new Promise(r => setTimeout(r, 320));
+    assert.equal(fetchCalls, 1, 'self-triggered mutations must not burn extra auto steps');
+    assert.ok(takeRecordsCalls > 0, 'notify() must drain observer records via takeRecords()');
+  } finally {
+    ctrl.stop();
+    globalThis.fetch = origFetch;
+    globalThis.window = origWin;
+  }
+});
+
+test('non-HITL auto CLICK and TYPE steps continue to next step even without DOM mutation', async () => {
+  const origFetch = globalThis.fetch;
+  const origWin = globalThis.window;
+  globalThis.window = mockWin();
+
+  const searchInput = makeEl({
+    id: 'searchBox',
+    tagName: 'INPUT',
+    type: 'text',
+    textContent: '',
+    attrs: { placeholder: 'Search notes' },
+    getBoundingClientRect: () => ({ left: 20, top: 80, right: 300, bottom: 120, width: 280, height: 40 })
+  });
+  const goBtn = makeEl({
+    id: 'goBtn',
+    tagName: 'BUTTON',
+    type: 'button',
+    textContent: 'Open Library',
+    getBoundingClientRect: () => ({ left: 20, top: 140, right: 200, bottom: 184, width: 180, height: 44 })
+  });
+  const root = { querySelectorAll: () => [searchInput, goBtn] };
+
+  let stepIdx = 0;
+  const replies = [
+    { instruction_text: 'Type biology', target_id: 'searchBox', action: 'TYPE', input_text: 'biology' },
+    { instruction_text: 'Tap Open Library', target_id: 'goBtn', action: 'CLICK', input_text: '' },
+    { instruction_text: 'All set!', target_id: null, action: 'DONE', input_text: '' }
+  ];
+  globalThis.fetch = async () => {
+    const reply = replies[Math.min(stepIdx, replies.length - 1)];
+    stepIdx += 1;
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify(reply) } }]
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+
+  const ctrl = createGuideController({
+    getRoot: () => root,
+    getView: () => 'home',
+    getAi: () => ({ server: { url: 'http://localhost:9999/v1', model: 'test' } }),
+    onRender: () => {}
+  });
+
+  try {
+    await ctrl.start('Find biology notes', 'auto');
+    assert.equal(searchInput.value, 'biology');
+    await new Promise(r => setTimeout(r, 340));
+    assert.equal(goBtn.clicked, 1, 'auto mode must continue from TYPE to CLICK');
+    await new Promise(r => setTimeout(r, 340));
+    assert.equal(ctrl.state.done, true, 'auto mode must continue from CLICK to DONE');
+    assert.equal(stepIdx, 3);
+  } finally {
+    ctrl.stop();
+    globalThis.fetch = origFetch;
+    globalThis.window = origWin;
+  }
+});
+
+test('.sm-guide-layer z-index sits above .sheet (321) and below .toasts (340)', () => {
+  const shellCss = readFileSync(new URL('../../src/styles/shell.css', import.meta.url), 'utf8');
+  const m = shellCss.match(/\.sm-guide-layer\s*\{[^}]*z-index\s*:\s*(\d+)/);
+  assert.ok(m, '.sm-guide-layer z-index rule must exist');
+  const z = Number(m[1]);
+  assert.ok(z > 321 && z < 340, `expected 321 < z-index < 340, got ${z}`);
 });

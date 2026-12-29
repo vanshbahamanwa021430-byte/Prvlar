@@ -101,6 +101,19 @@ function isSafeExecutionTarget(el) {
   return true;
 }
 
+function boundsEqual(a, b) {
+  if (a === b) return true;
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== 4 || b.length !== 4) return false;
+  return a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
+}
+
+function uiTreeSignature(elements) {
+  if (!Array.isArray(elements)) return '';
+  return elements.map(e => (
+    `${e.id}|${e.role}|${e.text}|${e.viewId}|${e.destructive ? 1 : 0}|${Array.isArray(e.bounds) ? e.bounds.join(',') : ''}`
+  )).join(';');
+}
+
 export function createGuideController({ getRoot, getView, getAi, onRender } = {}) {
   const state = {
     active: false,
@@ -122,12 +135,25 @@ export function createGuideController({ getRoot, getView, getAi, onRender } = {}
   let debounceTimer = null;
   let hashHandler = null;
   let lastView = '';
+  let lastTreeSig = '';
+  let suppressWatch = false;
+  let pendingAutoContinue = false;
 
   function notify() {
-    if (typeof onRender === 'function') onRender();
+    if (typeof onRender !== 'function') return;
+    suppressWatch = true;
+    try {
+      onRender();
+    } finally {
+      if (observer && typeof observer.takeRecords === 'function') {
+        observer.takeRecords();
+      }
+      suppressWatch = false;
+    }
   }
 
   function detachWatchers() {
+    pendingAutoContinue = false;
     if (debounceTimer) {
       clearTimeout(debounceTimer);
       debounceTimer = null;
@@ -153,6 +179,7 @@ export function createGuideController({ getRoot, getView, getAi, onRender } = {}
     }
     if (win && typeof win.MutationObserver === 'function' && root && root.nodeType === 1) {
       observer = new win.MutationObserver(mutations => {
+        if (suppressWatch || state.busy) return;
         const onlyOverlay = mutations.every(m => {
           const t = m && m.target;
           return t && typeof t.closest === 'function' && Boolean(t.closest('.sm-guide-layer'));
@@ -221,8 +248,10 @@ export function createGuideController({ getRoot, getView, getAi, onRender } = {}
     if (state.mode === 'auto') {
       if (step.action === 'SCROLL_DOWN') {
         state.orbState = 'pointing';
-        executeStepOnDom(step);
-        onDomUpdated();
+        if (executeStepOnDom(step)) {
+          pendingAutoContinue = true;
+          onDomUpdated();
+        }
         return;
       }
       if ((step.action === 'CLICK' || step.action === 'TYPE') && step.target_id) {
@@ -237,7 +266,10 @@ export function createGuideController({ getRoot, getView, getAi, onRender } = {}
           return;
         }
         state.orbState = 'pointing';
-        executeStepOnDom(step);
+        if (executeStepOnDom(step)) {
+          pendingAutoContinue = true;
+          onDomUpdated();
+        }
         return;
       }
     }
@@ -288,6 +320,7 @@ export function createGuideController({ getRoot, getView, getAi, onRender } = {}
       state.step = step;
       state.stepCount += 1;
       lastView = view;
+      lastTreeSig = uiTreeSignature(elements);
       recordHistory(step, view);
       handleStepBehavior(step, root, win);
       notify();
@@ -316,6 +349,8 @@ export function createGuideController({ getRoot, getView, getAi, onRender } = {}
     state.done = false;
     state.orbState = 'thinking';
     lastView = typeof getView === 'function' ? String(getView() || '') : '';
+    lastTreeSig = '';
+    pendingAutoContinue = false;
     attachWatchers();
     notify();
     await advance();
@@ -331,6 +366,7 @@ export function createGuideController({ getRoot, getView, getAi, onRender } = {}
     state.error = '';
     state.done = false;
     state.orbState = 'idle';
+    lastTreeSig = '';
     notify();
   }
 
@@ -338,6 +374,7 @@ export function createGuideController({ getRoot, getView, getAi, onRender } = {}
     state.mode = mode === 'auto' ? 'auto' : 'guide';
     if (state.mode === 'guide') {
       state.pendingHitl = null;
+      pendingAutoContinue = false;
     } else if (state.active && state.step && !state.busy && !state.done && !state.pendingHitl) {
       const win = getWin();
       const root = typeof getRoot === 'function' ? getRoot() : null;
@@ -351,8 +388,11 @@ export function createGuideController({ getRoot, getView, getAi, onRender } = {}
     const step = state.pendingHitl.step;
     state.pendingHitl = null;
     const ok = executeStepOnDom(step);
+    if (ok && state.active && !state.done) {
+      pendingAutoContinue = true;
+      onDomUpdated();
+    }
     notify();
-    if (ok && state.active && !state.done) onDomUpdated();
     return ok;
   }
 
@@ -362,12 +402,22 @@ export function createGuideController({ getRoot, getView, getAi, onRender } = {}
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
       if (!state.active || state.done || state.busy || state.pendingHitl) return;
+      const forceContinue = pendingAutoContinue;
+      pendingAutoContinue = false;
       const win = getWin();
       const root = typeof getRoot === 'function' ? getRoot() : null;
       const view = typeof getView === 'function' ? String(getView() || '') : '';
       const viewChanged = view !== lastView;
 
-      if (state.mode === 'auto' || viewChanged) {
+      if (state.mode === 'auto') {
+        const sig = uiTreeSignature(extractVisibleUiTree(root, win));
+        if (forceContinue || viewChanged || sig !== lastTreeSig) {
+          advance();
+        }
+        return;
+      }
+
+      if (viewChanged) {
         advance();
         return;
       }
@@ -375,8 +425,10 @@ export function createGuideController({ getRoot, getView, getAi, onRender } = {}
       if (state.step && state.step.target_id) {
         const hit = findGuideTarget(root, state.step.target_id, win);
         if (hit && hit.item && hit.item.bounds) {
-          state.step = { ...state.step, target_bounds: hit.item.bounds };
-          notify();
+          if (!boundsEqual(state.step.target_bounds, hit.item.bounds)) {
+            state.step = { ...state.step, target_bounds: hit.item.bounds };
+            notify();
+          }
         } else {
           advance();
         }
