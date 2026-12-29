@@ -251,7 +251,21 @@ function doPost(e) {
     if (!user) p.setProperty(ak, String(a + 1));
   } finally { lock.releaseLock(); }
 
-  var body = { model: MODEL, messages: pl.messages, max_tokens: Math.min(Number(pl.max_tokens) || MAX_TOKENS, MAX_TOKENS) };
+  var body = {
+    model: MODEL,
+    messages: pl.messages,
+    max_tokens: Math.min(Number(pl.max_tokens) || MAX_TOKENS, MAX_TOKENS),
+    extra_body: {
+      google: {
+        safety_settings: [
+          { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
+          { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
+          { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
+          { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' }
+        ]
+      }
+    }
+  };
   if (pl.response_format && pl.response_format.type === 'json_object') body.response_format = { type: 'json_object' };
   if (typeof pl.temperature === 'number') body.temperature = Math.max(0, Math.min(1, pl.temperature));
   var r = UrlFetchApp.fetch(GEMINI, { method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + key }, payload: JSON.stringify(body), muteHttpExceptions: true });

@@ -7,15 +7,16 @@ const STOP = new Set('a an the and or of to in on for is are was were be been it
 export const tokens = t => String(t || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9\u0900-\u097f]+/g, ' ').split(' ').filter(w => w.length > 1 && !STOP.has(w)).map(stem);
 function stem(w) { return w.length > 4 ? w.replace(/(ings?|edly|ed|es|s|ly)$/, '') : w; }
 
-// Splits each document section into overlapping ~120-word chunks that keep their section label and page.
-export function chunkDocs(docs, { words = 120, overlap = 30 } = {}) {
+// Splits each document section into overlapping ~120-word chunks that keep their section label, page, and owner userId.
+export function chunkDocs(docs, { words = 120, overlap = 30, userId = 'local-guest' } = {}) {
   const out = [];
   for (const d of docs || []) for (const s of d.sections || []) {
     const ws = String(s.text || '').split(/\s+/).filter(Boolean);
     if (!ws.length) continue;
+    const owner = String(d.userId || userId || 'local-guest');
     const page = s.page ?? (String(s.ref).match(/\b(?:page|slide|p\.)\s*(\d+)/i) || [])[1] ?? null;
     for (let i = 0, n = 0; i < ws.length; i += words - overlap, n++) {
-      out.push({ id: `${d.id}#${s.ref}#${n}`, docId: d.id, docName: d.name || 'Document', ref: s.ref, page: page == null ? null : Number(page), text: ws.slice(i, i + words).join(' ') });
+      out.push({ id: `${d.id}#${s.ref}#${n}`, userId: owner, docId: d.id, docName: d.name || 'Document', ref: s.ref, page: page == null ? null : Number(page), text: ws.slice(i, i + words).join(' ') });
       if (i + words >= ws.length) break;
     }
   }
@@ -52,16 +53,33 @@ function bm25(idx, q) {
   });
 }
 
+function scopeIndex(idx, userId) {
+  const keep = [];
+  for (let i = 0; i < idx.chunks.length; i++) {
+    if (idx.chunks[i]?.userId === userId) keep.push(i);
+  }
+  if (!keep.length) return { chunks: [], toks: [], df: new Map(), avg: 1, vecs: [] };
+  const chunks = keep.map(i => idx.chunks[i]);
+  const toks = keep.map(i => idx.toks[i]);
+  const vecs = keep.map(i => idx.vecs[i]);
+  const df = new Map();
+  for (const t of toks) for (const w of new Set(t)) df.set(w, (df.get(w) || 0) + 1);
+  const avg = toks.reduce((a, t) => a + t.length, 0) / Math.max(1, toks.length);
+  return { chunks, toks, df, avg, vecs };
+}
+
 // Keyword (BM25) and vector rankings merged with reciprocal-rank fusion. Returns top-k chunks with a score.
-export function retrieve(idx, query, k = 5) {
+export function retrieve(idx, query, k = 5, { userId = null } = {}) {
   if (!idx?.chunks.length) return [];
+  const scoped = userId != null && userId !== '' ? scopeIndex(idx, String(userId)) : idx;
+  if (!scoped.chunks.length) return [];
   const q = tokens(query); if (!q.length) return [];
-  const kw = bm25(idx, q), qv = embed(query), vs = idx.vecs.map(v => dot(v, qv));
+  const kw = bm25(scoped, q), qv = embed(query), vs = scoped.vecs.map(v => dot(v, qv));
   const rank = arr => { const order = arr.map((s, i) => [s, i]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]); const r = new Map(); order.forEach(([, i], n) => r.set(i, n)); return r; };
   const rk = rank(kw), rv = rank(vs), fused = new Map();
   for (const [i, n] of rk) fused.set(i, (fused.get(i) || 0) + 1 / (60 + n));
   for (const [i, n] of rv) if (vs[i] > 0.12) fused.set(i, (fused.get(i) || 0) + 1 / (60 + n));
-  return [...fused].sort((a, b) => b[1] - a[1]).slice(0, k).map(([i, s]) => ({ ...idx.chunks[i], score: s }));
+  return [...fused].sort((a, b) => b[1] - a[1]).slice(0, k).map(([i, s]) => ({ ...scoped.chunks[i], score: s }));
 }
 
 export const citeOf = c => `${c.docName} › ${c.ref}${c.page ? `, p. ${c.page}` : ''}`;
