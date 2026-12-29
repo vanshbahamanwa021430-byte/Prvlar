@@ -44,7 +44,7 @@ function googleSignIn(req, deps) {
         if (u.searchParams.get('error')) {
           res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
           res.end(page('You can close this tab and return to Prvlar.'));
-          if (u.searchParams.get('state') && u.searchParams.get('state') !== state) return finish({ error: 'State mismatch' });
+          if (u.searchParams.get('state') !== state) return finish({ error: 'State mismatch' });
           return finish({ error: u.searchParams.get('error') });
         }
         res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });

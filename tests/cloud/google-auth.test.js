@@ -46,6 +46,29 @@ test('desktop implicit fallback surfaces ?error= query string from OAuth redirec
   assert.equal(r.error, 'access_denied');
 });
 
+test('desktop implicit fallback rejects ?error= redirect when state is missing or mismatched', async () => {
+  const missing = await googleSignIn({ clientId: 'web-cid', port: 0 }, {
+    openExternal: u => {
+      const auth = new URL(u), back = new URL(auth.searchParams.get('redirect_uri'));
+      back.searchParams.set('error', 'access_denied');
+      fetch(back).catch(() => {});
+    },
+    fetch: async () => ({ json: async () => ({}) })
+  });
+  assert.equal(missing.error, 'State mismatch');
+
+  const mismatched = await googleSignIn({ clientId: 'web-cid', port: 0 }, {
+    openExternal: u => {
+      const auth = new URL(u), back = new URL(auth.searchParams.get('redirect_uri'));
+      back.searchParams.set('error', 'access_denied');
+      back.searchParams.set('state', 'wrong-state');
+      fetch(back).catch(() => {});
+    },
+    fetch: async () => ({ json: async () => ({}) })
+  });
+  assert.equal(mismatched.error, 'State mismatch');
+});
+
 test('Electron CSP connect-src includes oauth2.googleapis.com, accounts.google.com, and GitHub Pages host', () => {
   const em = readRepoFile('electron/main.cjs');
   assert.match(em, /connect-src[^"]*https:\/\/oauth2\.googleapis\.com/);
