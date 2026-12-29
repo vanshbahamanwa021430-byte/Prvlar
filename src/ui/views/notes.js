@@ -99,11 +99,17 @@ export async function removeStudyNote(id) {
   const note = (state.studyNotes || []).find(n => n.id === id);
   if (!note || !confirm(`Delete “${note.title || 'Untitled Note'}”?`)) return;
   for (const b of note.blocks || []) {
-    if (b?.type === 'scannedDoc' && Array.isArray(b.pages)) {
-      for (const p of b.pages) {
-        if (p?.imgBlobId && scanThumbUrls.has(p.imgBlobId)) {
-          try { URL.revokeObjectURL(scanThumbUrls.get(p.imgBlobId)); } catch { /* ignore */ }
-          scanThumbUrls.delete(p.imgBlobId);
+    if (b?.type === 'scannedDoc') {
+      if (b.pdfBlobId) await deleteBlob(b.pdfBlobId).catch(() => {});
+      if (Array.isArray(b.pages)) {
+        for (const p of b.pages) {
+          if (p?.imgBlobId) {
+            if (scanThumbUrls.has(p.imgBlobId)) {
+              try { URL.revokeObjectURL(scanThumbUrls.get(p.imgBlobId)); } catch { /* ignore */ }
+              scanThumbUrls.delete(p.imgBlobId);
+            }
+            await deleteBlob(p.imgBlobId).catch(() => {});
+          }
         }
       }
     }

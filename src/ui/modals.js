@@ -11,15 +11,18 @@ import {
 
 export function crisisHelplineHTML(message = '') {
   const items = CRISIS_HELPLINES.map(h => {
-    const cleanPhone = String(h.phone || '').replace(/[^0-9+]/g, '');
-    const link = cleanPhone ? `<a href="tel:${esc(cleanPhone)}">${esc(h.phone)}</a>` : `<span>${esc(h.phone)}</span>`;
-    return `<li><div><b>${esc(h.label)}</b><br><span class="fine">${esc(h.region || '')}</span></div>${link}</li>`;
+    const contact = String(h.contact || '').trim();
+    const digits = contact.replace(/[^0-9+]/g, '');
+    const link = digits && /^[\d+\-() ]+$/.test(contact) ? `<a href="tel:${esc(digits)}">${esc(contact)}</a>` : `<span>${esc(contact)}</span>`;
+    return `<li><div><b>${esc(h.name || '')}</b></div>${link}</li>`;
   }).join('');
+  const lead = String(message || '').split(/\n\s*-\s+/)[0].trim();
+  const bodyText = lead || 'If you are going through a difficult time, please reach out to someone who can help right now.';
   return `<section class="crisis-card" role="alert" aria-label="Support resources">
 <h3>${icon('heart', 18)}Support is available</h3>
-${message ? `<p>${esc(message)}</p>` : '<p>If you are going through a difficult time, please reach out to someone who can help right now.</p>'}
+<p>${esc(bodyText)}</p>
 <ul class="crisis-list">${items}</ul>
-<p class="fine">You do not have to carry this alone. Free, confidential support is available.</p>
+<p class="fine">If you are in immediate physical danger, please call your local emergency services or go to the nearest hospital.</p>
 </section>`;
 }
 

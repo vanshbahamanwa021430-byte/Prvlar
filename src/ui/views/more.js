@@ -13,7 +13,7 @@ import { wasSent as repWasSent, enqueueProblemReport as repEnqueueProblem } from
 import { crashEnabled, reports as crashReports } from '../../cloud/crashlog.js';
 import { PUBLIC_REPORT_EMAIL, PUBLIC_REPORT_REPO, buildReport, allowReport } from '../../cloud/report.js';
 import { speechSupported } from '../../study/speech.js';
-import { isNative, platform } from '../../core/platform.js';
+import { isNative, isElectron, platform } from '../../core/platform.js';
 import { pctOf } from '../../study/progress.js';
 import { icon } from '../../core/icons.js';
 import {
@@ -172,7 +172,7 @@ export function viewSettings() {
   const conn = state.conn ? `<div class="conn-box ${state.conn.ok ? 'ok' : 'err'}" role="status">${icon(state.conn.ok ? 'checkCircle' : 'alert', 22)}<div><b>${state.conn.ok ? 'Connected' : 'Not connected'}</b><span>${esc(state.conn.text)}</span></div></div>` : '';
   const theme = [['system', 'Device', 'Follows your phone'], ['light', 'Light', 'Bright and clear'], ['dark', 'Dark', 'Navy, easy at night'], ['aesthetic', 'Aesthetic', 'Soft pastels'], ['anime', 'Anime', 'Pink, purple and cyan'], ['glass', 'Glass', 'Frosted glass'], ['oldmoney', 'Old Money', 'Navy, ivory and gold'], ['vintage', 'Vintage', 'Stickers and paper'], ['royal', 'Royal', 'Maroon and gold'], ['royal-ivory', 'Royal Ivory', 'Ivory and gold, for daytime']];
   const rd = state.reading;
-  const where = isNative() ? (platform() === 'ios' ? 'iPhone or iPad' : 'Android phone or tablet') : 'browser';
+  const where = isNative() ? (platform() === 'ios' ? 'iPhone or iPad' : 'Android phone or tablet') : isElectron() ? 'Windows PC' : 'browser';
   return `${backHead('Settings')}<div class="view narrow settings">
 ${themeProfile()}
 <nav class="set-jump" aria-label="Settings sections">${[['acct-h', 'Account'], ['prof-h', 'Profile'], ['look-h', 'Appearance'], ['ai-h', 'Smarty’s brain'], ['studyset-h', 'Study'], ['notif-h', 'Notifications'], ['data-h', 'Data'], ['legal-h', 'About']].map(([id, l]) => `<a href="#settings" data-go="settings:${id}">${l}</a>`).join('')}</nav>

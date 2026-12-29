@@ -10,7 +10,8 @@ import { newCard } from '../study/srs.js';
 import { dayStart } from '../study/progress.js';
 import { addDay as planAddDay } from '../study/countdown.js';
 import { smartyJson } from '../ai/ai.js';
-import { routeSmartyRequest } from '../ai/router.js';
+import { routeSmartyRequest, classifyIntent } from '../ai/router.js';
+import { ROUTES, crisisHelplineReply, safetyBlockReply, securityBlockReply } from '../ai/safety.js';
 import { ACTIONS as SM_EV_ACTIONS, screenContext, actionPrompt, parseCards, parseTasks, parseNotes } from '../ai/everywhere.js';
 import { createGuideController } from './guide-overlay.js';
 import {
@@ -142,6 +143,23 @@ export async function smEvRun(id) {
   if (id === 'ask' && !ask) return;
 
   if (id === 'ask') {
+    const pre = classifyIntent(ask, { docsOnly: docsOnly() });
+    if (pre.route === ROUTES.HUMAN_SAFETY_BLOCK || pre.route === ROUTES.APP_SECURITY_BLOCK) {
+      const blocked = pre.route === ROUTES.HUMAN_SAFETY_BLOCK
+        ? (pre.crisis ? crisisHelplineReply() : safetyBlockReply())
+        : securityBlockReply();
+      e.draft = ask;
+      e.busy = '';
+      e.result = blocked.crisis
+        ? { crisis: true, html: crisisHelplineHTML('') }
+        : { html: `<p>${esc(blocked.text)}</p>` };
+      render();
+      return;
+    }
+
+    const reqAi = requireAi('use Smarty on this screen');
+    if (!reqAi || !smartyConsent()) return;
+    const ai = smartyAi();
     e.draft = ask;
     e.busy = id;
     e.busyLabel = 'your question';
@@ -153,25 +171,18 @@ export async function smEvRun(id) {
         query: ask,
         docs: state.docs,
         userId,
-        ai: (() => { try { return smartyAi(); } catch { return null; } })(),
+        ai,
         index: smartyIndex(),
         docsOnly: docsOnly(),
         extra: `CURRENT SCREEN: ${e.ctx.viewLabel}${e.ctx.title ? ' — ' + e.ctx.title : ''}\n${String(e.ctx.text || '').slice(0, 4000)}`
       });
       if (r.crisis) {
-        e.result = { crisis: true, html: crisisHelplineHTML(r.text) };
+        e.result = { crisis: true, html: crisisHelplineHTML('') };
       } else if (r.blocked) {
         e.result = { html: `<p>${esc(r.text)}</p>` };
       } else {
         e.result = { html: fmtAnswer(String(r.text || ''), null) };
       }
-    } catch (err) {
-      if (/Add an AI key|Enter your AI server|Online AI was not allowed|Confirm your age/i.test(err?.message || '')) {
-        if (state.smEv === e) e.busy = '';
-        throw err;
-      }
-      if (state.smEv === e) e.busy = '';
-      throw err;
     } finally {
       if (state.smEv === e) e.busy = '';
     }
