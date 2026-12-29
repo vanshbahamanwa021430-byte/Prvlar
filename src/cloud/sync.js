@@ -3,7 +3,7 @@
 // (AES-GCM, key from a passphrase with PBKDF2) and a small Drive v3 REST client.
 // 0.9.8 rename: new files are Prvlar-named; the old Knowledge Atlas snapshot is still read (and its format accepted).
 export const SYNC_FORMAT = 'prvlar-sync', LEGACY_SYNC_FORMAT = 'knowledge-atlas-sync', SYNC_VERSION = 1, SNAPSHOT_NAME = 'prvlar-sync.json', LEGACY_SNAPSHOT_NAME = 'knowledge-atlas-sync.json';
-export const SYNC_TABLES = ['documents', 'attempts', 'settings', 'cards', 'sessions', 'plans', 'days', 'profiles', 'traces'];
+export const SYNC_TABLES = ['documents', 'attempts', 'settings', 'cards', 'sessions', 'plans', 'days', 'profiles', 'traces', 'studynotes'];
 export const TABLE_KEY = { settings: 'key', days: 'day' };
 // Settings rows that never leave the device (AI keys, big re-downloadable caches, sync's own state).
 export const LOCAL_ONLY_SETTINGS = /^(pack-|ownerPack|sync-|ai-key|api-key)/i;

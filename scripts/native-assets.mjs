@@ -112,6 +112,7 @@ if (platform === 'android') {
   // 100000+ keeps the code above any earlier public test build (100905), so it installs over it.
   g = g.replace(/versionCode \d+/, m => `versionCode ${100000 + (+m.split(' ')[1] % 100000)}`);
   if (!g.includes('play-services-auth')) g = g.replace(/(    implementation project\(':capacitor-android'\)\n)/, `$1    // Google Authorization API for the optional Drive (appDataFolder) sync sign-in.\n    implementation "com.google.android.gms:play-services-auth:21.3.0"\n`);
+  if (!g.includes('play-services-mlkit-document-scanner')) g = g.replace(/(    implementation project\(':capacitor-android'\)\n)/, `$1    // ML Kit Document Scanner, Text Recognition, and Digital Ink Recognition for Study Notes.\n    implementation "com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1"\n    implementation "com.google.mlkit:text-recognition:16.0.1"\n    implementation "com.google.mlkit:digital-ink-recognition:18.1.0"\n`);
   writeFileSync(gradle, g);
   // Display name (0.9.8: Prvlar) from capacitor.config.json; the package id stays com.knowledgeatlas.app.
   const strings = R('android/app/src/main/res/values/strings.xml');
@@ -120,6 +121,7 @@ if (platform === 'android') {
   // On-time reminders (0.9.4): exact alarms on Android 12/12L and 13+.
   if (!readFileSync(manifest, 'utf8').includes('USE_EXACT_ALARM')) patch(manifest, s => s.replace('<uses-permission', '<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission'));
   if (!readFileSync(manifest, 'utf8').includes('WAKE_LOCK')) patch(manifest, s => s.replace('<uses-permission', '<uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission'));
+  if (!readFileSync(manifest, 'utf8').includes('com.google.mlkit.vision.DEPENDENCIES')) patch(manifest, s => s.replace('</application>', '    <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr" />\n    </application>'));
   const javaDir = R('android/app/src/main/java/com/knowledgeatlas/app');
   mkdirSync(javaDir, { recursive: true });
   rmSync(R('android/app/src/main/java/app'), { recursive: true, force: true });

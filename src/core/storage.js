@@ -31,9 +31,15 @@ db.version(6).stores({
   documents: 'id,created', attempts: 'id,documentId,submittedAt', settings: 'key',
   cards: 'id,documentId,due', sessions: 'id,documentId,day', plans: 'id,kind,date', days: 'day', profiles: 'id,kind', traces: 'id,kind,at', blobs: 'id', tombs: 'id,t'
 });
+// 0.10.0: block-based Study Notes (text, handwriting ink, scanned documents).
+db.version(7).stores({
+  documents: 'id,created', attempts: 'id,documentId,submittedAt', settings: 'key',
+  cards: 'id,documentId,due', sessions: 'id,documentId,day', plans: 'id,kind,date', days: 'day', profiles: 'id,kind', traces: 'id,kind,at', blobs: 'id', tombs: 'id,t',
+  studynotes: 'id,subjectTag,documentId,updatedAt'
+});
 // Every change is stamped with _u (last-writer-wins merge); every delete leaves a tombstone. Sync applies its own
 // changes with SYNC_APPLY set, so they keep the remote stamp.
-export const SYNCED = ['documents', 'attempts', 'settings', 'cards', 'sessions', 'plans', 'days', 'profiles', 'traces'];
+export const SYNCED = ['documents', 'attempts', 'settings', 'cards', 'sessions', 'plans', 'days', 'profiles', 'traces', 'studynotes'];
 export const syncFlags = { applying: false, onChange: null };
 const KEY = { settings: 'key', days: 'day' };
 for (const t of SYNCED) {
@@ -173,6 +179,33 @@ export async function bumpDay(day, add) {
   });
 }
 
+export const getStudyNotes = () => db.studynotes.orderBy('updatedAt').reverse().toArray();
+export const saveStudyNote = note => db.studynotes.put({ ...note, updatedAt: note.updatedAt || Date.now() });
+export async function deleteStudyNote(id) {
+  if (!id) return;
+  const noteId = String(id);
+  await db.transaction('rw', [db.studynotes, db.blobs, db.tombs], async tx => {
+    if (tx) tx._manualTombs = true;
+    const note = await db.studynotes.get(noteId);
+    const blobIds = new Set();
+    if (note && Array.isArray(note.blocks)) {
+      for (const b of note.blocks) {
+        if (!b || b.type !== 'scannedDoc') continue;
+        if (typeof b.pdfBlobId === 'string' && b.pdfBlobId.startsWith('scan-pdf:')) blobIds.add(b.pdfBlobId);
+        if (Array.isArray(b.pages)) {
+          for (const p of b.pages) {
+            if (typeof p?.imgBlobId === 'string' && p.imgBlobId.startsWith('scan-img:')) blobIds.add(p.imgBlobId);
+          }
+        }
+      }
+    }
+    await db.studynotes.delete(noteId);
+    if (blobIds.size) await db.blobs.bulkDelete([...blobIds]);
+    await db.tombs.put({ id: `studynotes:${noteId}`, t: 'studynotes', k: noteId, at: Date.now() });
+  });
+  syncFlags.onChange?.('studynotes');
+}
+
 const readLocal = k => { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch { return {}; } };
 const readPref = k => { try { const v = localStorage.getItem(k); return v === null ? undefined : JSON.parse(v); } catch { return undefined; } };
 
@@ -186,14 +219,15 @@ export async function exportAll() {
     documents: await db.documents.toArray(), attempts: await db.attempts.toArray(), settings: (await db.settings.toArray())
       .filter(s => !/^(pack-|ownerPack)/.test(s.key)),   // owner-pack data is re-downloadable, large and private
     notes: readLocal('prvlar-notes'), visited: readLocal('prvlar-visited'),
-    cards: await db.cards.toArray(), sessions: await db.sessions.toArray(), plans: await db.plans.toArray(), days: await db.days.toArray(), profiles: await db.profiles.toArray(), prefs
+    cards: await db.cards.toArray(), sessions: await db.sessions.toArray(), plans: await db.plans.toArray(), days: await db.days.toArray(), profiles: await db.profiles.toArray(),
+    studynotes: await db.studynotes.toArray(), prefs
   };
 }
 
 export async function importAll(data) {
   if (!data || !['prvlar-backup', 'knowledge-atlas-backup'].includes(data.format) || !Array.isArray(data.documents)) throw Error('This is not a Prvlar backup file.');
   const list = k => (Array.isArray(data[k]) ? data[k] : []);
-  await db.transaction('rw', [db.documents, db.attempts, db.settings, db.cards, db.sessions, db.plans, db.days, db.profiles], async () => {
+  await db.transaction('rw', [db.documents, db.attempts, db.settings, db.cards, db.sessions, db.plans, db.days, db.profiles, db.studynotes], async () => {
     await db.documents.bulkPut(data.documents.filter(d => d && d.id && Array.isArray(d.sections)));
     await db.attempts.bulkPut(list('attempts').filter(a => a && a.id));
     await db.settings.bulkPut(list('settings').filter(s => s && s.key));
@@ -201,6 +235,7 @@ export async function importAll(data) {
     await db.sessions.bulkPut(list('sessions').filter(s => s && s.id && s.day));
     await db.plans.bulkPut(list('plans').filter(p => p && p.id && p.kind));
     await db.profiles.bulkPut(list('profiles').filter(p => p && p.id && p.schema === 'prvlar-exam-profile' && p.pattern));
+    await db.studynotes.bulkPut(list('studynotes').filter(n => n && n.id && Array.isArray(n.blocks)));
     // Daily counters: keep the larger value of each counter, so restoring twice doesn't double them.
     for (const d of list('days').filter(d => d && d.day)) {
       const have = (await db.days.get(d.day)) || { day: d.day };

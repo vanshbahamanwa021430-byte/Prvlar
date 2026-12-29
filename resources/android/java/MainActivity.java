@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GoogleDrivePlugin.class);
         registerPlugin(AtlasMediaPlugin.class);
         registerPlugin(AtlasSecurePlugin.class);
+        registerPlugin(AtlasScannerPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
