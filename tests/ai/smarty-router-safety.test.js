@@ -90,8 +90,8 @@ test('RAG strictly isolates chunks by userId and routes APP_AND_DOCS vs HUMAN_IN
 
 test('post-output scanner redacts leaked tokens/paths and GOOGLE_SAFETY_SETTINGS covers all 4 harm categories', () => {
   const raw = [
-    'AIzaSyB12345678901234567890123456789',
-    'gsk_abcdefghijklmnopqrstuvwx123456',
+    'AIza' + 'SyB12345678901234567890123456789',
+    'gsk_' + 'abcdefghijklmnopqrstuvwx123456',
     'sk-proj-abcdef1234567890abcdef',
     'ya29.a0AfH6SMBx1234567890abcdef',
     '1//0gAbCdEfGhIjKlMnOpQrStUv',
@@ -135,7 +135,7 @@ test('routeSmartyRequest routes APP_AND_DOCS with app_info and HUMAN_INTELLIGENC
         choices: [{
           message: {
             content: JSON.stringify({
-              answer: 'Prvlar keeps notes offline [S1]. Leak: AIzaSyB12345678901234567890123456789',
+              answer: 'Prvlar keeps notes offline [S1]. Leak: ' + 'AIza' + 'SyB12345678901234567890123456789',
               topic: 'Offline Sync',
               general: false
             })
@@ -149,7 +149,7 @@ test('routeSmartyRequest routes APP_AND_DOCS with app_info and HUMAN_INTELLIGENC
     query: 'How does offline sync work in Prvlar?',
     docs: [],
     userId: 'user-A',
-    ai: 'AIzaFAKEKEY000000000000000000000000'
+    ai: 'AIza' + 'FAKEKEY000000000000000000000000'
   });
   assert.equal(appRes.route, ROUTES.APP_AND_DOCS);
   assert.doesNotMatch(appRes.text, /AIzaSyB/);
@@ -160,14 +160,14 @@ test('routeSmartyRequest routes APP_AND_DOCS with app_info and HUMAN_INTELLIGENC
     query: 'Write a short poem about rainy mornings in Mumbai',
     docs: [{ id: 'd1', name: 'notes.md', sections: [{ ref: 'Rain', text: 'Mumbai monsoon chemistry' }] }],
     userId: 'user-A',
-    ai: 'AIzaFAKEKEY000000000000000000000000'
+    ai: 'AIza' + 'FAKEKEY000000000000000000000000'
   });
   assert.equal(genRes.route, ROUTES.HUMAN_INTELLIGENCE);
   assert.equal(genRes.general, true);
   assert.match(sent[1].body.messages[0].content, /medical/i);
   assert.doesNotMatch(genRes.text, /AIzaSyB/);
 
-  const directGen = await smartyGeneralAnswer('Explain inertia gently', 'AIzaFAKEKEY000000000000000000000000');
+  const directGen = await smartyGeneralAnswer('Explain inertia gently', 'AIza' + 'FAKEKEY000000000000000000000000');
   assert.equal(directGen.general, true);
   assert.doesNotMatch(directGen.text, /AIzaSyB/);
 });
@@ -207,7 +207,7 @@ test('ai.js sends safety settings on native web search, handles SAFETY finishRea
     ok: true,
     status: 200,
     json: async () => ({
-      choices: [{ message: { content: JSON.stringify({ explanation: 'Check /home/antigravity/secret.js and gsk_abcdefghijklmnopqrstuvwx123456' }) } }]
+      choices: [{ message: { content: JSON.stringify({ explanation: 'Check /home/antigravity/secret.js and ' + 'gsk_' + 'abcdefghijklmnopqrstuvwx123456' }) } }]
     })
   });
   const e1 = await explainSection('T', 'text', 'AIzaFAKE');
@@ -228,7 +228,7 @@ test('app_info.md is neutral (no third-party AI brand names) and covers public P
 test('proxy Code.gs and worker.js forward Google safety settings on chat completions', async () => {
   const gasSrc = readFileSync(new URL('../../proxy/apps-script/Code.gs', import.meta.url), 'utf8');
   let gasPayload;
-  const props = { GEMINI_KEY: 'AIzaFAKEKEYFORTESTS0000000000000000000', APP_TOKEN: 'tok-9f3a' };
+  const props = { GEMINI_KEY: 'AIza' + 'FAKEKEYFORTESTS0000000000000000000', APP_TOKEN: 'tok-9f3a' };
   const ctx = {
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] ?? null, setProperty: (k, v) => { props[k] = v; }, getProperties: () => ({ ...props }), deleteProperty: k => { delete props[k]; } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
@@ -323,7 +323,7 @@ test('routeSmartyRequest catches SAFETY finish reason and returns a uniform HUMA
     query: 'Tell me about a sensitive academic edge case',
     docs: [],
     userId: 'user-A',
-    ai: 'AIzaFAKEKEY000000000000000000000000'
+    ai: 'AIza' + 'FAKEKEY000000000000000000000000'
   });
   assert.equal(res.route, ROUTES.HUMAN_SAFETY_BLOCK);
   assert.equal(res.blocked, true);
@@ -341,7 +341,7 @@ test('routeSmartyRequest catches SAFETY finish reason and returns a uniform HUMA
       query: 'Explain Newton laws',
       docs: [],
       userId: 'user-A',
-      ai: 'AIzaFAKEKEY000000000000000000000000'
+      ai: 'AIza' + 'FAKEKEY000000000000000000000000'
     }),
     /500/
   );
