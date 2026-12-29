@@ -2,7 +2,7 @@
 .shell { min-height: 100vh; }
 .sidebar, .topbar { display: none; }
 .stage { min-width: 0; }
-.main { padding: var(--safe-t) calc(16px + var(--safe-r)) calc(var(--tab-h) + var(--safe-b) + 28px) calc(16px + var(--safe-l)); outline: none; }
+.main { padding: var(--safe-t) calc(16px + var(--safe-r)) calc(var(--tab-h) + var(--safe-b) + 28px + var(--kb)) calc(16px + var(--safe-l)); outline: none; }
 .view { max-width: 1120px; margin: 0 auto; }
 .view.narrow { max-width: 720px; }
 .view.wide { max-width: 1480px; }

@@ -475,7 +475,7 @@ function mbarHTML() {
 function smFabHTML() {
   const hide = state.view === 'smarty' || (examLive() && state.view === 'test');
   const e = state.smEv;
-  const fab = hide ? '' : `<button class="sm-fab" data-action="smEvOpen" aria-label="Ask Smarty about this screen" aria-expanded="${!!e}">${icon('smarty', 24)}</button>`;
+  const fab = (hide || e) ? '' : `<button class="sm-fab" data-action="smEvOpen" aria-label="Ask Smarty about this screen" aria-expanded="false">${icon('smarty', 24)}</button>`;
   if (!e || hide) return fab;
   const res = e.result;
   return `${fab}<div class="sheet-backdrop" data-action="smEvClose"></div><section class="sheet sm-ev" role="dialog" aria-modal="true" aria-labelledby="smev-h">

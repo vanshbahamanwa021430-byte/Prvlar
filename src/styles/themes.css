@@ -88,7 +88,7 @@
   :root[data-theme="anime"] .tab.is-on span { display: inline; }
   :root[data-theme="anime"] .tab.is-on .i { filter: none; }
   :root[data-theme="anime"] .tabbar { justify-content: space-between; }
-  :root[data-theme="anime"] .main { padding-bottom: calc(100px + var(--safe-b)); }
+  :root[data-theme="anime"] .main { padding-bottom: calc(100px + var(--safe-b) + var(--kb)); }
 }
 :root[data-theme="anime"] .th-chips, :root[data-theme="anime"] .th-hero, :root[data-theme="anime"] .th-banner, :root[data-theme="anime"] .th-profile, :root[data-theme="anime"] .th-fc-art { display: flex; }
 /* chips row */
@@ -190,7 +190,7 @@
   :root[data-theme="light"] .tab.is-on, :root[data-theme="dark"] .tab.is-on, :root[data-theme="aesthetic"] .tab.is-on, :root[data-theme="glass"] .tab.is-on { flex: 1 1 auto; background: var(--dock-on-bg); color: var(--dock-on-ink); box-shadow: var(--dock-on-shadow, none); }
   :root[data-theme="light"] .tab.is-on span, :root[data-theme="dark"] .tab.is-on span, :root[data-theme="aesthetic"] .tab.is-on span, :root[data-theme="glass"] .tab.is-on span { display: inline; }
   :root[data-theme="light"] .tab.is-on .i, :root[data-theme="dark"] .tab.is-on .i, :root[data-theme="aesthetic"] .tab.is-on .i, :root[data-theme="glass"] .tab.is-on .i { filter: none; }
-  :root[data-theme="light"] .main, :root[data-theme="dark"] .main, :root[data-theme="aesthetic"] .main, :root[data-theme="glass"] .main { padding-bottom: calc(100px + var(--safe-b)); }
+  :root[data-theme="light"] .main, :root[data-theme="dark"] .main, :root[data-theme="aesthetic"] .main, :root[data-theme="glass"] .main { padding-bottom: calc(100px + var(--safe-b) + var(--kb)); }
 }
 :root[data-theme="light"] .th-chips, :root[data-theme="dark"] .th-chips, :root[data-theme="aesthetic"] .th-chips, :root[data-theme="glass"] .th-chips,
 :root[data-theme="light"] .th-profile, :root[data-theme="dark"] .th-profile, :root[data-theme="aesthetic"] .th-profile, :root[data-theme="glass"] .th-profile { display: flex; }
@@ -677,7 +677,7 @@ button, .btn, .icon-btn, .seg-btn, .list-row, .option, .tab, .side-link, .chip-b
 .sm-model { display: block; margin-bottom: 8px; } .sm-model select { max-width: 100%; }
 .msg-acts { display: flex; gap: 4px; margin-top: 8px; }
 .sm-step { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; margin-bottom: 8px; font-size: .9rem; }
-.smarty .composer { position: sticky; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+.smarty .composer { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom, 0px) + var(--kb)); }
 :root[data-theme="glass"] .onboard { background: rgba(5, 20, 14, .6); }
 :root[data-theme="glass"] .sm-convs li.is-on { background: rgba(255,255,255,.14); }
 
@@ -903,7 +903,7 @@ button, .btn, .icon-btn, .seg-btn, .list-row, .option, .tab, .side-link, .chip-b
 .dr-bottom { margin-top: auto; border-top: 1px solid var(--line); padding-top: 8px; display: grid; gap: 2px; }
 .dr-acct img { width: 32px; height: 32px; border-radius: 50%; }
 .dr-acct > span { display: grid; }
-.sm-fab { position: fixed; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 40; width: 54px; height: 54px; border-radius: 50%; border: 0; background: var(--blue); color: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, .3); cursor: pointer; display: grid; place-items: center; }
+.sm-fab { position: fixed; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom, 0px) + var(--kb)); z-index: 40; width: 54px; height: 54px; border-radius: 50%; border: 0; background: var(--blue); color: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, .3); cursor: pointer; display: grid; place-items: center; transition: top .18s ease, bottom .18s ease, transform .18s ease, width .18s ease, height .18s ease; }
 .sm-fab:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .sm-ev { max-height: 80vh; overflow-y: auto; }
 .sm-ev-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
@@ -993,11 +993,12 @@ input[type="checkbox"] + .switch { min-height: 28px; height: 28px; margin-left: 
 body, .shell { min-height: 100vh; min-height: 100dvh; }
 .sheet { bottom: var(--kb); max-height: calc(88vh - var(--kb)); max-height: calc(88dvh - var(--kb)); transition: bottom .12s ease-out; }
 @media (min-width: 760px) { .sheet { bottom: auto; } }
-.kb-open .tabbar, .kb-open .sm-fab, .kb-open .focus-pill { display: none; }
+.kb-open .tabbar, .kb-open .focus-pill { display: none; }
+.kb-open .sm-fab { top: calc(56px + env(safe-area-inset-top, 0px)); bottom: auto; right: 12px; width: 40px; height: 40px; opacity: .92; }
 .toasts { bottom: calc(var(--tab-h) + var(--safe-b) + 12px + var(--kb)); }
 .ocr-bar { bottom: calc(84px + env(safe-area-inset-bottom, 0px) + var(--kb)); }
 .kb-open .sheet { padding-bottom: 12px; }
-@media (prefers-reduced-motion: reduce) { .sheet { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .sheet, .sm-fab { transition: none; } }
 /* 0.9.10: switch visuals follow the checkbox itself, so they can never disagree with the stored value between renders. */
 input[type="checkbox"]:checked + .switch { background: var(--blue); }
 input[type="checkbox"]:checked + .switch span { transform: translateX(20px); }
