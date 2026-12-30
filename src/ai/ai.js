@@ -232,9 +232,6 @@ async function callModel(ai, system, user, images = []) {
   if (p.key) headers.Authorization = 'Bearer ' + p.key;
   const payload = { model: p.model, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: userContent(p, user, images) }] };
   if (p.temperature != null) payload.temperature = p.temperature;
-  if (/generativelanguage\.googleapis\.com/.test(p.endpoint || '')) {
-    payload.extra_body = { google: { safety_settings: GOOGLE_SAFETY_SETTINGS } };
-  }
   let res = await post(p.endpoint, headers, payload, p.timeout);
   // Busy model (503): wait a moment and try once more before reporting it.
   if (res.status === 503) { await new Promise(r => setTimeout(r, 2000)); res = await post(p.endpoint, headers, payload, p.timeout); }

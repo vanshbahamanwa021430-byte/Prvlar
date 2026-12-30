@@ -254,17 +254,7 @@ function doPost(e) {
   var body = {
     model: MODEL,
     messages: pl.messages,
-    max_tokens: Math.min(Number(pl.max_tokens) || MAX_TOKENS, MAX_TOKENS),
-    extra_body: {
-      google: {
-        safety_settings: [
-          { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
-          { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
-          { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
-          { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' }
-        ]
-      }
-    }
+    max_tokens: Math.min(Number(pl.max_tokens) || MAX_TOKENS, MAX_TOKENS)
   };
   if (pl.response_format && pl.response_format.type === 'json_object') body.response_format = { type: 'json_object' };
   if (typeof pl.temperature === 'number') body.temperature = Math.max(0, Math.min(1, pl.temperature));

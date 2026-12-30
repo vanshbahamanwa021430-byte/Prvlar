@@ -154,7 +154,7 @@ test('routeSmartyRequest routes APP_AND_DOCS with app_info and HUMAN_INTELLIGENC
   assert.equal(appRes.route, ROUTES.APP_AND_DOCS);
   assert.doesNotMatch(appRes.text, /AIzaSyB/);
   assert.match(sent[0].body.messages[1].content, /Prvlar/i);
-  assert.ok(sent[0].body.extra_body?.google?.safety_settings?.length === 4);
+  assert.equal(sent[0].body.extra_body, undefined, 'OpenAI-compatible Gemini endpoint rejects extra_body.google.safety_settings with HTTP 400');
 
   const genRes = await routeSmartyRequest({
     query: 'Write a short poem about rainy mornings in Mumbai',
@@ -225,7 +225,7 @@ test('app_info.md is neutral (no third-party AI brand names) and covers public P
   }
 });
 
-test('proxy Code.gs and worker.js forward Google safety settings on chat completions', async () => {
+test('proxy Code.gs and worker.js send valid OpenAI-compatible payloads without invalid extra_body', async () => {
   const gasSrc = readFileSync(new URL('../../proxy/apps-script/Code.gs', import.meta.url), 'utf8');
   let gasPayload;
   const props = { GEMINI_KEY: 'AIza' + 'FAKEKEYFORTESTS0000000000000000000', APP_TOKEN: 'tok-9f3a' };
@@ -243,7 +243,7 @@ test('proxy Code.gs and worker.js forward Google safety settings on chat complet
   const dev = 'device-00000000-0000-0000-0000-000000000000';
   const r = ctx.doPost({ postData: { contents: JSON.stringify({ token: 'tok-9f3a', eligible: true, device: dev, payload: { messages: [{ role: 'user', content: 'hi' }] } }) } });
   assert.equal(r.status, 200);
-  assert.equal(gasPayload.extra_body?.google?.safety_settings?.length, 4);
+  assert.equal(gasPayload.extra_body, undefined);
 
   const workerMod = await import('../../proxy/worker.js');
   let workerPayload;
@@ -264,7 +264,7 @@ test('proxy Code.gs and worker.js forward Google safety settings on chat complet
   });
   const wr = await workerMod.default.fetch(req, env);
   assert.equal(wr.status, 200);
-  assert.equal(workerPayload.extra_body?.google?.safety_settings?.length, 4);
+  assert.equal(workerPayload.extra_body, undefined);
 });
 
 test('CS/study questions do not trigger SECURITY_RE or CRISIS_RE false positives while genuine threats still block', () => {

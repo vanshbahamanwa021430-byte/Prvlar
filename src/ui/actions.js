@@ -861,8 +861,13 @@ export function bindEvents() {
       if (wc) wc.textContent = wordCount(t.value);
     } else if (t.id === 'apikey') {
       state.key = t.value; state.conn = null; saveKey();
+      const k = t.value.trim();
+      if (state.ai.mode === 'prvlar' && /^(AIza|gsk_|sk-)/.test(k)) {
+        state.ai = { ...state.ai, mode: 'cloud' }; saveAi();
+        const sel = document.getElementById('aimode'); if (sel) sel.value = 'cloud';
+      }
       const det = document.getElementById('detected');
-      if (det) { const k = t.value.trim(); det.hidden = !k; if (k) det.innerHTML = `${icon('checkCircle', 16)}Detected: ${esc(providerFor(k).name)}`; }
+      if (det) { det.hidden = !k; if (k) det.innerHTML = `${icon('checkCircle', 16)}Detected: ${esc(providerFor(k).name)}`; }
     } else if (t.id === 'aiurl') { state.ai.url = t.value; state.conn = null; saveAi(); }
     else if (t.id === 'focus-vol') { state.focusPrefs.volume = Number(t.value); setAmbientVolume(state.focusPrefs.volume); writeJSON('prvlar-focus', state.focusPrefs); }
     else if (t.id === 'font-size') { document.documentElement.style.setProperty('--fs', t.value); const v = document.querySelector('.size-val'); if (v) v.textContent = Math.round(t.value * 100) + '%'; }

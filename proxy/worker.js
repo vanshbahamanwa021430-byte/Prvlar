@@ -68,17 +68,7 @@ export default {
     const out = {
       model: env.MODEL || 'gemini-flash-latest',
       messages: body.messages,
-      max_tokens: Math.min(Number(body.max_tokens) || MAX_TOKENS, MAX_TOKENS),
-      extra_body: {
-        google: {
-          safety_settings: [
-            { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
-            { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
-            { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
-            { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' }
-          ]
-        }
-      }
+      max_tokens: Math.min(Number(body.max_tokens) || MAX_TOKENS, MAX_TOKENS)
     };
     if (body.response_format?.type === 'json_object') out.response_format = { type: 'json_object' };
     if (typeof body.temperature === 'number') out.temperature = Math.max(0, Math.min(1, body.temperature));
